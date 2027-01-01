@@ -52,14 +52,32 @@ function validate(options: ToneSourceOptions): void {
   }
 }
 
-function wave(phase: number, waveform: ToneWaveform): number {
-  const cycle = phase / (Math.PI * 2);
-  switch (waveform) {
-    case "triangle": return (2 / Math.PI) * Math.asin(Math.sin(phase));
-    case "square": return Math.sin(phase) >= 0 ? 1 : -1;
-    case "sawtooth": return 2 * (cycle - Math.floor(cycle + 0.5));
-    default: return Math.sin(phase);
+function wave(phase: number, waveform: ToneWaveform, maxHarmonics: number): number {
+  if (waveform === "sine") return Math.sin(phase);
+  let value = 0;
+  let normalization = 0;
+  if (waveform === "triangle") {
+    let sign = 1;
+    for (let harmonic = 1; harmonic <= maxHarmonics; harmonic += 2) {
+      const weight = 1 / (harmonic * harmonic);
+      value += sign * weight * Math.sin(harmonic * phase);
+      normalization += weight;
+      sign *= -1;
+    }
+  } else if (waveform === "square") {
+    for (let harmonic = 1; harmonic <= maxHarmonics; harmonic += 2) {
+      const weight = 1 / harmonic;
+      value += weight * Math.sin(harmonic * phase);
+      normalization += weight;
+    }
+  } else {
+    for (let harmonic = 1; harmonic <= maxHarmonics; harmonic++) {
+      const weight = (harmonic % 2 === 0 ? -1 : 1) / harmonic;
+      value += weight * Math.sin(harmonic * phase);
+      normalization += Math.abs(weight);
+    }
   }
+  return normalization > 0 ? value / normalization : 0;
 }
 
 function envelope(index: number, count: number, sampleRate: number, fadeIn: number, fadeOut: number): number {
@@ -70,7 +88,7 @@ function envelope(index: number, count: number, sampleRate: number, fadeIn: numb
   return Math.min(attack, release);
 }
 
-/** Generate a mono, band-limited-by-Nyquist oscillator with click-reducing edge fades. */
+/** Generate a mono oscillator; non-sine shapes use Nyquist-limited additive harmonics. */
 export function createToneSamples(options: ToneSourceOptions): Float32Array {
   validate(options);
   const count = Math.floor(options.sampleRate * options.durationSeconds);
@@ -81,9 +99,11 @@ export function createToneSamples(options: ToneSourceOptions): Float32Array {
   const fadeIn = options.fadeInSeconds ?? 0.015;
   const fadeOut = options.fadeOutSeconds ?? 0.02;
   const increment = Math.PI * 2 * options.frequencyHz / options.sampleRate;
+  const maxHarmonics = Math.max(1, Math.min(128,
+    Math.floor((options.sampleRate * 0.49) / options.frequencyHz)));
 
   for (let i = 0; i < count; i++) {
-    samples[i] = amplitude * wave(phaseOffset + increment * i, waveform) *
+    samples[i] = amplitude * wave(phaseOffset + increment * i, waveform, maxHarmonics) *
       envelope(i, count, options.sampleRate, fadeIn, fadeOut);
   }
   return samples;
