@@ -46,4 +46,6 @@ button, input, select { font: inherit; }
 .te-stats strong { font: 600 18px system-ui; }
 .te-error { color: #ffaaa0; }
 .te-footer { display: flex; justify-content: space-between; gap: 12px; padding: 22px 4px; color: #829187; font-size: 9px; }
+.te-tilt-control { margin-top: 22px; }
+.te-tilt-control small { color: #8d9c92; font-size: 11px; line-height: 1.5; }
 @media (max-width: 680px) { .te-sources, .te-control-grid, .te-eq-grid, .te-stats { grid-template-columns: 1fr; } .te-panel { padding: 17px; } .te-footer { flex-direction: column; } }
