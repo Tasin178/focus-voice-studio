@@ -405,6 +405,7 @@ export function T_EngineStudio() {
         <div><small>OUTPUT STATE</small><strong>{diagnostics.state}</strong></div>
         <div><small>SAMPLE RATE</small><strong>{diagnostics.sampleRate ? diagnostics.sampleRate.toLocaleString() + " Hz" : "Not started"}</strong></div>
         <div><small>ACTIVE LAYERS</small><strong>{diagnostics.activeLayers}</strong></div>
+        <div><small>RETAINED PCM</small><strong>{(engine.retainedSampleCount * 4 / 1_048_576).toFixed(1)} MB</strong></div>
         <div><small>BASE LATENCY</small><strong>{diagnostics.baseLatency === undefined ? "—" : Math.round(diagnostics.baseLatency * 1000) + " ms"}</strong></div>
       </div>
     </section>
