@@ -189,19 +189,23 @@ function validateProceduralOptions(options: ProceduralSourceOptions): void {
   if (!Number.isFinite(options.amplitude ?? 0.18) || (options.amplitude ?? 0.18) < 0 || (options.amplitude ?? 0.18) > 1)
     throw new RangeError("amplitude must be in [0, 1].");
   const nyquist = options.sampleRate / 2;
-  for (const [label, value] of [["frequencyHz", options.frequencyHz ?? 220], ["endFrequencyHz", options.endFrequencyHz ?? 880], ["modulationRateHz", options.modulationRateHz ?? 4]] as const) {
-    if (!Number.isFinite(value) || value <= 0 || value >= nyquist) throw new RangeError(label + " must be above 0 and below Nyquist.");
+  for (const [label, value] of [
+    ["frequencyHz", options.frequencyHz ?? 220],
+    ["endFrequencyHz", options.endFrequencyHz ?? 880],
+    ["modulationRateHz", options.modulationRateHz ?? 4]
+  ] as const) {
+    if (!Number.isFinite(value) || value <= 0 || value >= nyquist)
+      throw new RangeError(label + " must be above 0 and below Nyquist.");
   }
-  if (!Number.isFinite(options.modulationDepth ?? 0.5) || (options.modulationDepth ?? 0.5) < 0 || (options.modulationDepth ?? 0.5) > 1)
+  if (!Number.isFinite(options.modulationDepth ?? 0.5) ||
+      (options.modulationDepth ?? 0.5) < 0 || (options.modulationDepth ?? 0.5) > 1)
     throw new RangeError("modulationDepth must be in [0, 1].");
-  if (!Number.isFinite(options.pulseWidth ?? 0.5) || (options.pulseWidth ?? 0.5) <= 0.01 || (options.pulseWidth ?? 0.5) >= 0.99)
+  if (!Number.isFinite(options.pulseWidth ?? 0.5) ||
+      (options.pulseWidth ?? 0.5) <= 0.01 || (options.pulseWidth ?? 0.5) >= 0.99)
     throw new RangeError("pulseWidth must be in (0.01, 0.99).");
 }
 
-/**
- * Generate one of the built-in T_Engine source families. These are sound-design
- * building blocks, not claims about cognitive or medical effects.
- */
+/** Generate a built-in source as PCM. These are sound-design primitives, not efficacy claims. */
 export function createProceduralSourceSamples(options: ProceduralSourceOptions): Float32Array {
   validateProceduralOptions(options);
   const { sampleRate, durationSeconds, type } = options;
@@ -209,6 +213,9 @@ export function createProceduralSourceSamples(options: ProceduralSourceOptions):
   const amplitude = options.amplitude ?? 0.18;
   const frequency = options.frequencyHz ?? 220;
   const endFrequency = options.endFrequencyHz ?? 880;
+  const modulationRate = options.modulationRateHz ?? 4;
+  const modulationDepth = options.modulationDepth ?? 0.5;
+  const pulseWidth = options.pulseWidth ?? 0.5;
   const seed = options.seed ?? 0x71e91;
   const random = sourceRandom(seed);
   const result = new Float32Array(count);
@@ -229,8 +236,9 @@ export function createProceduralSourceSamples(options: ProceduralSourceOptions):
     for (let i = 0; i < count; i++) {
       const white = random() * 2 - 1;
       const difference = white - previous;
-      result[i] = type === "blue-noise" ? difference * amplitude * 0.5 :
-        (difference - previousDifference) * amplitude * 0.25;
+      result[i] = type === "blue-noise"
+        ? difference * amplitude * 0.5
+        : (difference - previousDifference) * amplitude * 0.25;
       previous = white;
       previousDifference = difference;
     }
@@ -244,7 +252,7 @@ export function createProceduralSourceSamples(options: ProceduralSourceOptions):
       state += alpha * ((random() * 2 - 1) - state);
       result[i] = state * amplitude;
     }
-    return result;
+    return limitSourcePeak(result);
   }
 
   const waveform: ToneWaveform =
@@ -254,41 +262,50 @@ export function createProceduralSourceSamples(options: ProceduralSourceOptions):
     type === "sawtooth-oscillator" ? "sawtooth" : options.waveform ?? "sine";
 
   if (type === "multi-tone") {
-    const frequencies = options.frequenciesHz ?? [frequency, frequency * 1.5, frequency * 2];
-    return createMultiToneSamples({ sampleRate, durationSeconds, frequenciesHz: frequencies, amplitude, waveform });
+    const frequencies = options.frequenciesHz ??
+      [frequency, Math.min(frequency * 1.5, sampleRate * 0.45), Math.min(frequency * 2, sampleRate * 0.45)];
+    return limitSourcePeak(createMultiToneSamples({
+      sampleRate, durationSeconds, frequenciesHz: frequencies, amplitude, waveform
+    }));
   }
 
   if (type === "harmonic-stack") {
-    const harmonics = options.frequenciesHz ?? [1, 2, 3, 4, 5].map(n => frequency * n);
-    return createMultiToneSamples({ sampleRate, durationSeconds, frequenciesHz: harmonics, amplitude, waveform });
+    const harmonics = options.frequenciesHz ??
+      [1, 2, 3, 4, 5].map(n => frequency * n).filter(value => value < sampleRate * 0.49);
+    if (harmonics.length === 0) throw new RangeError("The base frequency is too high for a harmonic stack.");
+    return limitSourcePeak(createMultiToneSamples({
+      sampleRate, durationSeconds, frequenciesHz: harmonics, amplitude, waveform
+    }));
   }
 
-  const modulationRate = options.modulationRateHz ?? 4;
-  const modulationDepth = options.modulationDepth ?? 0.5;
-  const pulseWidth = options.pulseWidth ?? 0.5;
   let phase = 0;
+  let heldSample = random() * 2 - 1;
+  let heldStep = -1;
   for (let i = 0; i < count; i++) {
     const time = i / sampleRate;
-    let sample = 0;
+    let sample: number;
     if (type === "frequency-sweep") {
       const slope = (endFrequency - frequency) / durationSeconds;
       phase += 2 * Math.PI * (frequency + slope * time) / sampleRate;
       sample = Math.sin(phase);
     } else if (type === "am-tone") {
-      const modulator = (1 - modulationDepth) + modulationDepth * (0.5 + 0.5 * Math.sin(2 * Math.PI * modulationRate * time));
+      const modulator = (1 - modulationDepth) +
+        modulationDepth * (0.5 + 0.5 * Math.sin(2 * Math.PI * modulationRate * time));
       sample = Math.sin(2 * Math.PI * frequency * time) * modulator;
     } else if (type === "pulse-train") {
-      const cycle = (time * frequency) % 1;
-      sample = cycle < pulseWidth ? 1 : -1;
+      sample = (time * frequency) % 1 < pulseWidth ? 1 : -1;
     } else if (type === "sample-hold") {
-      const steps = Math.max(1, Math.floor(time * modulationRate));
-      sample = random(); 
-      // Seeded stepped noise: each interval holds one deterministic random value.
-      if (i > 0 && Math.floor(((i - 1) / sampleRate) * modulationRate) === steps) sample = result[i - 1] / Math.max(amplitude, 1e-12);
+      const step = Math.floor(time * modulationRate);
+      if (step !== heldStep) {
+        heldSample = random() * 2 - 1;
+        heldStep = step;
+      }
+      sample = heldSample;
     } else {
-      sample = wave(2 * Math.PI * frequency * time, waveform, Math.max(1, Math.min(128, Math.floor(sampleRate * 0.49 / frequency))));
+      sample = wave(2 * Math.PI * frequency * time, waveform,
+        Math.max(1, Math.min(128, Math.floor(sampleRate * 0.49 / frequency))));
     }
     result[i] = sample * amplitude;
   }
-  return result;
+  return limitSourcePeak(result);
 }
