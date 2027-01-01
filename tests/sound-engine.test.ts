@@ -143,6 +143,20 @@ describe("T_Engine advanced reusable runtime", () => {
     });
   });
 
+  it("enforces layer-count and retained-PCM memory budgets", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000, maxLayers: 2, maxRetainedSamples: 64 });
+    await engine.playSamples("a", new Float32Array(32).fill(0.1), 8000);
+    await engine.playSamples("b", new Float32Array(32).fill(0.1), 8000);
+    expect(engine.retainedSampleCount).toBe(64);
+    await expect(engine.playSamples("c", new Float32Array(1).fill(0.1), 8000)).rejects.toThrow("layer limit");
+    engine.removeLayer("a");
+    expect(engine.retainedSampleCount).toBe(32);
+    await engine.playSamples("c", new Float32Array(32).fill(0.1), 8000);
+    expect(engine.retainedSampleCount).toBe(64);
+    expect(() => new T_Engine(createOutput(), { maxLayers: 0 })).toThrow(RangeError);
+  });
+
   it("stores real per-layer effect chains and includes them in scene exports", async () => {
     const output = createOutput();
     const engine = new T_Engine(output, { sampleRate: 8000 });
