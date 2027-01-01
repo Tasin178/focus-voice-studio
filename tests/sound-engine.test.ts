@@ -28,6 +28,7 @@ function createOutput(): AudioOutput & {
     setLayerGain: vi.fn(),
     setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
     setLayerFilter: vi.fn((_id: string, value: typeof output.filter) => { output.filter = value; }),
+    clearLayerFilter: vi.fn(),
     scheduleLayerGain: vi.fn(),
     scheduleLayerPan: vi.fn(),
     cancelLayerAutomation: vi.fn(),
@@ -138,6 +139,29 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(output.startLayer).toHaveBeenCalledWith("ambient.rain", expect.any(Float32Array), 8000, {
       gain: 0.42, pan: -0.35, fadeInSeconds: 0.8, loop: true
     });
+  });
+
+  it("manages layers with mute, solo, duplicate, rename, reorder and removal", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    const samples = new Float32Array(64).fill(0.1);
+    await engine.playSamples("layer.a", samples, 8000, { gain: 0.5, pan: -0.2 });
+    await engine.duplicateLayer("layer.a", "layer.b");
+    expect(engine.layerOrder).toEqual(["layer.a", "layer.b"]);
+
+    engine.setLayerMute("layer.a", true);
+    expect(output.setLayerGain).toHaveBeenLastCalledWith("layer.a", 0, 0.04);
+    engine.setSoloLayer("layer.b");
+    expect(output.setLayerGain).toHaveBeenLastCalledWith("layer.b", 0.5, 0.04);
+    engine.moveLayer("layer.b", 0);
+    expect(engine.layerOrder).toEqual(["layer.b", "layer.a"]);
+
+    await engine.renameLayer("layer.b", "layer.renamed");
+    expect(engine.layerOrder).toEqual(["layer.a", "layer.renamed"]);
+    engine.removeLayer("layer.renamed");
+    expect(engine.snapshot.activeLayers).not.toContain("layer.renamed");
+    expect(output.clearLayerFilter).toHaveBeenCalledWith("layer.renamed");
+    expect(() => engine.moveLayer("missing", 0)).toThrow("active layers");
   });
 
   it("schedules validated gain and pan automation for active layers", async () => {
