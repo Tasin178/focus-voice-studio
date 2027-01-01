@@ -21,7 +21,7 @@ export function T_EngineStudio() {
   const [ratio, setRatio] = useState(12);
   const [fade, setFade] = useState(800);
   const [ramp, setRamp] = useState(80);
-  const [selectedLayer, setSelectedLayer] = useState<NoiseColor>("pink");
+  const [selectedLayer, setSelectedLayer] = useState<string>("pink");
   const [layerGain, setLayerGain] = useState(100);
   const [pan, setPan] = useState(0);
   const [filterType, setFilterType] = useState<LayerFilterType>("lowpass");
