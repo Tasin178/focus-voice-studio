@@ -8,6 +8,7 @@ import type {
   AudioOutput,
   AutomationPoint,
   LayerFilterSettings,
+  LayerEffect,
   LayerStartOptions,
   TEngineEvent
 } from "./AudioOutput";
@@ -38,7 +39,7 @@ export interface TEnginePreset {
   equalizer?: Partial<AudioEqualizerSettings>;
   compressor?: Partial<AudioCompressorSettings>;
   spectralTiltDbPerOctave?: number;
-  layers?: Record<AudioLayerId, { gain?: number; pan?: number; filter?: LayerFilterSettings }>;
+  layers?: Record<AudioLayerId, { gain?: number; pan?: number; filter?: LayerFilterSettings; effects?: LayerEffect[] }>;
 }
 
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
@@ -72,6 +73,7 @@ export class T_Engine {
   /** Persistent per-layer defaults let presets configure layers before playback. */
   private readonly layerSettings = new Map<AudioLayerId, { gain: number; pan: number }>();
   private readonly layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
+  private readonly layerEffects = new Map<AudioLayerId, LayerEffect[]>();
   private readonly layerSources = new Map<AudioLayerId, { samples: Float32Array; sampleRate: number; options: TEnginePlayOptions }>();
   private readonly mutedLayers = new Set<AudioLayerId>();
   private soloedLayer: AudioLayerId | null = null;
@@ -191,7 +193,9 @@ export class T_Engine {
 
     const saved = this.layerSettings.get(id);
     const savedFilter = this.layerFilters.get(id);
+    const savedEffects = this.layerEffects.get(id);
     if (savedFilter) this.output.setLayerFilter?.(id, savedFilter, 0);
+    if (savedEffects) this.output.setLayerEffects?.(id, savedEffects);
     assertFinite(options.gain ?? saved?.gain ?? 1, "Layer gain");
     assertFinite(options.pan ?? saved?.pan ?? 0, "Layer pan");
     const gain = clamp(options.gain ?? saved?.gain ?? 1, 0, 1);
@@ -366,8 +370,10 @@ export class T_Engine {
     this.layerSources.delete(id);
     this.layerSettings.delete(id);
     this.layerFilters.delete(id);
+    this.layerEffects.delete(id);
     this.mutedLayers.delete(id);
     this.output.clearLayerFilter?.(id);
+    this.output.clearLayerEffects?.(id);
     if (this.soloedLayer === id) this.setSoloLayer(null);
   }
 
@@ -388,6 +394,50 @@ export class T_Engine {
 
   private isLayerAudible(id: AudioLayerId): boolean {
     return !this.mutedLayers.has(id) && (this.soloedLayer === null || this.soloedLayer === id);
+  }
+
+  setLayerEffects(id: AudioLayerId, effects: readonly LayerEffect[]): void {
+    this.assertAlive();
+    if (!id.trim()) throw new RangeError("A layer ID is required.");
+    this.validateLayerEffects(effects);
+    const value = effects.map(effect => ({ ...effect }));
+    this.layerEffects.set(id, value);
+    this.output.setLayerEffects?.(id, value);
+    this.emit({ type: "settings-changed" });
+  }
+
+  private validateLayerEffects(effects: readonly LayerEffect[]): void {
+    if (!Array.isArray(effects) || effects.length > 8) throw new RangeError("A layer can contain at most 8 effects.");
+    const ids = new Set<string>();
+    for (const effect of effects) {
+      if (!effect || typeof effect.id !== "string" || !effect.id.trim() || effect.id.length > 64 || ids.has(effect.id)) {
+        throw new RangeError("Effect IDs must be unique, non-empty strings up to 64 characters.");
+      }
+      ids.add(effect.id);
+      if (effect.enabled !== undefined && typeof effect.enabled !== "boolean") throw new TypeError("Effect enabled flag must be boolean.");
+      const range = (value: number, min: number, max: number, label: string) => {
+        if (!Number.isFinite(value) || value < min || value > max) throw new RangeError("Invalid " + label + " effect parameter.");
+      };
+      if (effect.type === "delay") {
+        range(effect.timeSeconds, 0.01, 2, "delay time");
+        range(effect.feedback, 0, 0.85, "delay feedback");
+        range(effect.mix, 0, 1, "delay mix");
+      } else if (effect.type === "chorus") {
+        range(effect.rateHz, 0.05, 8, "chorus rate");
+        range(effect.depth, 0, 0.02, "chorus depth");
+        range(effect.delayMs, 5, 40, "chorus delay");
+      } else if (effect.type === "tremolo") {
+        range(effect.rateHz, 0.05, 20, "tremolo rate");
+        range(effect.depth, 0, 1, "tremolo depth");
+      } else if (effect.type === "saturation") {
+        range(effect.amount, 0, 1, "saturation amount");
+      } else if (effect.type === "reverb") {
+        range(effect.decaySeconds, 0.1, 8, "reverb decay");
+        range(effect.mix, 0, 1, "reverb mix");
+      } else {
+        throw new RangeError("Unsupported layer effect type.");
+      }
+    }
   }
 
   /** Configure a per-layer filter, including before the layer is started. */
@@ -453,7 +503,7 @@ export class T_Engine {
   createPreset(name = "Custom scene"): TEnginePreset {
     this.assertAlive();
     const layers: NonNullable<TEnginePreset["layers"]> = {};
-    const ids = new Set([...this.layerSettings.keys(), ...this.layerFilters.keys()]);
+    const ids = new Set([...this.layerSettings.keys(), ...this.layerFilters.keys(), ...this.layerEffects.keys()]);
     for (const id of ids) {
       const settings = this.layerSettings.get(id);
       const filter = this.layerFilters.get(id);
@@ -500,7 +550,7 @@ export class T_Engine {
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
       if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
-      if (settings.filter !== undefined) this.setLayerFilter(id, settings.filter);
+      if (settings.filter !== undefined) this.setLayerFilter(id, settings.filter);\n      if (settings.effects !== undefined) this.setLayerEffects(id, settings.effects);
     }
   }
 
@@ -584,6 +634,7 @@ export class T_Engine {
     this.active.clear();
     this.layerSettings.clear();
     this.layerFilters.clear();
+    this.layerEffects.clear();
     this.layerSources.clear();
     this.mutedLayers.clear();
     this.soloedLayer = null;
