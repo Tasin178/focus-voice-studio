@@ -1,4 +1,5 @@
 import { createNoiseSamples, type NoiseColor } from "../../audio/noise";
+import { createProceduralSourceSamples, type ProceduralSourceOptions } from "./ProceduralSources";
 import type {
   AudioCompressorSettings,
   AudioEngineSnapshot,
@@ -133,6 +134,20 @@ export class T_Engine {
     this.assertAlive();
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Start any built-in procedural source as an independently managed layer. */
+  async playProceduralSource(
+    id: AudioLayerId,
+    options: Omit<ProceduralSourceOptions, "sampleRate">
+  ): Promise<void> {
+    this.assertAlive();
+    const samples = createProceduralSourceSamples({ ...options, sampleRate: this.sampleRate });
+    await this.playSamples(id, samples, this.sampleRate, {
+      gain: 1,
+      fadeInSeconds: this.defaultFadeIn,
+      loop: true
+    });
   }
 
   async playNoise(color: NoiseColor, options: TEnginePlayOptions = {}): Promise<void> {
