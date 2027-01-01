@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { T_Engine } from "./T_Engine";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { T_Engine, type TEnginePreset } from "./T_Engine";
 import { WebAudioOutput } from "./WebAudioOutput";
 import { TonalSourcePanel } from "./TonalSourcePanel";
 import type { AudioEngineSnapshot, AudioOutputDiagnostics, LayerFilterType } from "./AudioOutput";
@@ -52,6 +52,54 @@ export function T_EngineStudio() {
       engine.setLayerPan(color, pan / 100, ramp / 1000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Audio could not start.");
+    }
+  };
+
+  const exportScene = () => {
+    const blob = new Blob([engine.exportPreset("T_Engine scene")], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "t-engine-scene.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importScene = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const serialized = await file.text();
+      const preset = JSON.parse(serialized) as TEnginePreset;
+      engine.importPreset(serialized);
+      if (preset.masterGain !== undefined) setMaster(Math.round(preset.masterGain * 100));
+      if (preset.spectralTiltDbPerOctave !== undefined) setTilt(preset.spectralTiltDbPerOctave);
+      if (preset.equalizer) {
+        if (preset.equalizer.lowGainDb !== undefined) setLow(preset.equalizer.lowGainDb);
+        if (preset.equalizer.midGainDb !== undefined) setMid(preset.equalizer.midGainDb);
+        if (preset.equalizer.highGainDb !== undefined) setHigh(preset.equalizer.highGainDb);
+      }
+      if (preset.compressor) {
+        if (preset.compressor.threshold !== undefined) setThreshold(preset.compressor.threshold);
+        if (preset.compressor.ratio !== undefined) setRatio(preset.compressor.ratio);
+      }
+      const firstLayer = Object.entries(preset.layers ?? {})[0];
+      if (firstLayer) {
+        const [id, settings] = firstLayer;
+        setSelectedLayer(id);
+        if (settings.gain !== undefined) setLayerGain(Math.round(settings.gain * 100));
+        if (settings.pan !== undefined) setPan(Math.round(settings.pan * 100));
+        if (settings.filter) {
+          setFilterType(settings.filter.type);
+          setCutoff(settings.filter.frequencyHz);
+          setResonance(settings.filter.resonanceQ);
+        }
+      }
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The scene could not be imported.");
+    } finally {
+      event.target.value = "";
     }
   };
 
@@ -189,6 +237,15 @@ export function T_EngineStudio() {
         </label>
       </div>
       <p className="te-disclaimer">Dynamics compression is not a calibrated SPL limiter or a guarantee of safe listening volume.</p>
+    </section>
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>04 / SCENE PORTABILITY</small><h2>Save your sound</h2></div><span className="te-chip">JSON · V1</span></div>
+      <p className="te-generator-note">Export the current engine settings and configured layer controls as a versioned scene file. Imports are size-limited and validated before application.</p>
+      <div className="te-presets">
+        <button type="button" onClick={exportScene}>Export scene JSON</button>
+        <button type="button" onClick={() => document.getElementById("t-engine-scene-import")?.click()}>Import scene JSON</button>
+        <input id="t-engine-scene-import" type="file" accept="application/json,.json" onChange={event => void importScene(event)} style={{ display: "none" }} />
+      </div>
     </section>
     <section className="te-panel te-diagnostics">
       <div className="te-section-title"><div><small>04 / RUNTIME</small><h2>Diagnostics</h2></div><span className="te-chip">LIVE</span></div>
