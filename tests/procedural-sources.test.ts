@@ -8,7 +8,7 @@ describe("procedural tonal sources", () => {
     const second = createToneSamples(options);
     expect(first).toEqual(second);
     expect(first.length).toBe(48_000);
-    expect(Math.max(...first.slice(100, 1_000))).toBeLessThanOrEqual(0.2);
+    expect(Math.max(...first.slice(100, 1_000))).toBeLessThanOrEqual(0.200001);
     expect(first.every(Number.isFinite)).toBe(true);
   });
 
@@ -19,8 +19,8 @@ describe("procedural tonal sources", () => {
       });
       expect(samples.length).toBe(4_800);
       expect(samples.every(Number.isFinite)).toBe(true);
-      expect(Math.max(...samples)).toBeLessThanOrEqual(0.151);
-      expect(Math.min(...samples)).toBeGreaterThanOrEqual(-0.151);
+      expect(Math.max(...samples)).toBeLessThanOrEqual(0.150001);
+      expect(Math.min(...samples)).toBeGreaterThanOrEqual(-0.150001);
     }
   });
 
@@ -30,8 +30,8 @@ describe("procedural tonal sources", () => {
     });
     expect(samples.length).toBe(12_000);
     expect(samples.every(Number.isFinite)).toBe(true);
-    expect(Math.max(...samples)).toBeLessThanOrEqual(0.301);
-    expect(Math.min(...samples)).toBeGreaterThanOrEqual(-0.301);
+    expect(Math.max(...samples)).toBeLessThanOrEqual(0.300001);
+    expect(Math.min(...samples)).toBeGreaterThanOrEqual(-0.300001);
   });
 
   it("rejects invalid and above-Nyquist frequencies", () => {
