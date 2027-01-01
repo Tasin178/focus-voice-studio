@@ -59,6 +59,26 @@ describe("WebAudioOutput argument validation", () => {
     expect(() => output.stopLayer("missing", -1)).toThrow(RangeError);
     expect(() => output.stopLayer("missing", Number.NaN)).toThrow(RangeError);
   });
+  it("survives repeated Web Audio layer and effect graph lifecycles", async () => {
+    const fake = createFakeAudioContext();
+    const output = new WebAudioOutput(() => fake.context);
+    for (let index = 0; index < 12; index++) {
+      const id = "soak." + index;
+      await output.startLayer(id, new Float32Array(256).fill(0.02), 8000, { fadeInSeconds: 0 });
+      output.setLayerEffects(id, [
+        { id: "chorus", type: "chorus", rateHz: 0.7, depth: 0.004, delayMs: 16 },
+        { id: "saturation", type: "saturation", amount: 0.15 }
+      ]);
+      output.scheduleLayerGain(id, [{ timeSeconds: 0, value: 0.2 }, { timeSeconds: 1, value: 0.7 }]);
+      output.scheduleLayerPan(id, [{ timeSeconds: 0, value: -0.3 }, { timeSeconds: 1, value: 0.3 }]);
+      output.stopLayer(id, 0);
+      expect(output.getDiagnostics().activeLayers).toBe(0);
+    }
+    await output.dispose();
+    expect(fake.counts.source).toBe(12);
+    expect(fake.counts.oscillator).toBe(12);
+  });
+
   it("builds real Web Audio nodes for delay, chorus, tremolo, saturation and reverb", async () => {
     const fake = createFakeAudioContext();
     const output = new WebAudioOutput(() => fake.context);
