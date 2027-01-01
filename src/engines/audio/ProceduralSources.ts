@@ -204,7 +204,7 @@ export function createProceduralSourceSamples(options: ProceduralSourceOptions):
   if (type === "white-noise" || type === "pink-noise" || type === "brown-noise") {
     const color = type === "white-noise" ? "white" : type === "pink-noise" ? "pink" : "brown";
     const source = createNoiseSamples({ sampleRate, seconds: durationSeconds, color, seed });
-    for (let i = 0; i < count; i++) result[i] = source[i] * (amplitude / 0.30);
+    let peak = 0;\n    for (const sample of source) peak = Math.max(peak, Math.abs(sample));\n    const scale = Math.min(amplitude / 0.30, 0.95 / Math.max(peak, 1e-12));\n    for (let i = 0; i < count; i++) result[i] = source[i] * scale;
     return result;
   }
 
