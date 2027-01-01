@@ -6,6 +6,7 @@ import type {
   AudioEqualizerSettings,
   AudioLayerId,
   AudioOutput,
+  AutomationLane,
   AutomationPoint,
   LayerFilterSettings,
   LayerEffect,
@@ -323,6 +324,18 @@ export class T_Engine {
     this.validateAutomationPoints(points, -1, 1);
     if (!this.output.scheduleLayerPan) throw new Error("The current audio output does not support scheduled pan automation.");
     this.output.scheduleLayerPan(id, points);
+  }
+
+  scheduleLayerGainLane(id: AudioLayerId, lane: AutomationLane): void {
+    if (!this.active.has(id)) throw new Error("Gain automation requires an active layer.");
+    if (!this.output.scheduleLayerGainLane) throw new Error("The current audio output does not support automation lanes.");
+    this.output.scheduleLayerGainLane(id, lane);
+  }
+
+  scheduleLayerPanLane(id: AudioLayerId, lane: AutomationLane): void {
+    if (!this.active.has(id)) throw new Error("Pan automation requires an active layer.");
+    if (!this.output.scheduleLayerPanLane) throw new Error("The current audio output does not support automation lanes.");
+    this.output.scheduleLayerPanLane(id, lane);
   }
 
   cancelLayerAutomation(id: AudioLayerId): void {
