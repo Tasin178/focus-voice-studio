@@ -1,5 +1,5 @@
-import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, LayerStartOptions } from "./AudioOutput";
-interface LayerNodes { source: AudioBufferSourceNode; gain: GainNode; panner: StereoPannerNode; generation: number; }
+import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
+interface LayerNodes { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; panner: StereoPannerNode; generation: number; }
 type AudioContextFactory = () => AudioContext;
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
 const DEFAULT_COMPRESSOR: AudioCompressorSettings = { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 };
@@ -16,6 +16,7 @@ export class WebAudioOutput implements AudioOutput {
   private highShelf: BiquadFilterNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
   private layers = new Map<AudioLayerId, LayerNodes>();
+  private layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
   private generation = 0;
   private masterGain = 0.22;
   private muted = false;
@@ -68,7 +69,9 @@ export class WebAudioOutput implements AudioOutput {
     for (let index = 0; index < samples.length; index++) if (!Number.isFinite(samples[index])) throw new RangeError("Audio samples must all be finite.");
     const buffer = context.createBuffer(1, samples.length, sampleRate);
     buffer.copyToChannel(new Float32Array(samples), 0);
-    const source = context.createBufferSource(), gain = context.createGain(), panner = context.createStereoPanner();
+    const source = context.createBufferSource(), filter = context.createBiquadFilter(), gain = context.createGain(), panner = context.createStereoPanner();
+    const filterSettings = this.layerFilters.get(id) ?? { type: "allpass" as const, frequencyHz: 20_000, resonanceQ: 0.707 };
+    filter.type = filterSettings.type; filter.frequency.value = filterSettings.frequencyHz; filter.Q.value = filterSettings.resonanceQ;
     const generation = ++this.generation;
     source.buffer = buffer; source.loop = options.loop ?? true;
     const initialGain = clamp(options.gain ?? 1, 0, 1), initialPan = clamp(options.pan ?? 0, -1, 1);
@@ -77,15 +80,15 @@ export class WebAudioOutput implements AudioOutput {
     panner.pan.value = initialPan;
     gain.gain.setValueAtTime(fade > 0 ? 0 : initialGain, context.currentTime);
     if (fade > 0) gain.gain.linearRampToValueAtTime(initialGain, context.currentTime + fade);
-    source.connect(gain); gain.connect(panner); panner.connect(this.master!);
+    source.connect(filter); filter.connect(gain); gain.connect(panner); panner.connect(this.master!);
     source.onended = () => {
       const current = this.layers.get(id);
       if (current?.generation === generation) { this.layers.delete(id); this.layerEndedHandler?.(id); }
-      source.disconnect(); gain.disconnect(); panner.disconnect();
+      source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect();
     };
-    this.layers.set(id, { source, gain, panner, generation });
+    this.layers.set(id, { source, filter, gain, panner, generation });
     try { source.start(); } catch (error) {
-      this.layers.delete(id); source.disconnect(); gain.disconnect(); panner.disconnect(); throw error;
+      this.layers.delete(id); source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); throw error;
     }
   }
 
@@ -106,6 +109,27 @@ export class WebAudioOutput implements AudioOutput {
     const pan = clamp(value, -1, 1), ramp = rampSeconds;
     const now = this.context.currentTime; layer.panner.pan.cancelScheduledValues(now);
     layer.panner.pan.setValueAtTime(layer.panner.pan.value, now); layer.panner.pan.linearRampToValueAtTime(pan, now + ramp);
+  }
+  setLayerFilter(id: AudioLayerId, settings: LayerFilterSettings, rampSeconds = 0.08): void {
+    const allowed = ["lowpass", "highpass", "bandpass", "notch", "allpass"];
+    if (!allowed.includes(settings.type) || !Number.isFinite(settings.frequencyHz) ||
+        !Number.isFinite(settings.resonanceQ) || !Number.isFinite(rampSeconds) || rampSeconds < 0 ||
+        settings.frequencyHz < 20 || settings.frequencyHz > 20_000 ||
+        settings.resonanceQ < 0.0001 || settings.resonanceQ > 24) {
+      throw new RangeError("Invalid layer filter type, frequency, resonance, or ramp.");
+    }
+    const value = { ...settings };
+    this.layerFilters.set(id, value);
+    const filter = this.layers.get(id)?.filter;
+    if (!filter || !this.context) return;
+    const now = this.context.currentTime;
+    filter.type = value.type;
+    filter.frequency.cancelScheduledValues(now);
+    filter.frequency.setValueAtTime(filter.frequency.value, now);
+    filter.frequency.linearRampToValueAtTime(value.frequencyHz, now + rampSeconds);
+    filter.Q.cancelScheduledValues(now);
+    filter.Q.setValueAtTime(filter.Q.value, now);
+    filter.Q.linearRampToValueAtTime(value.resonanceQ, now + rampSeconds);
   }
   stopLayer(id: AudioLayerId, fadeOutSeconds = 0.25): void {
     if (!Number.isFinite(fadeOutSeconds) || fadeOutSeconds < 0) {
@@ -155,9 +179,9 @@ export class WebAudioOutput implements AudioOutput {
     if (this.disposed) return; this.disposed = true;
     for (const layer of this.layers.values()) {
       try { layer.source.stop(); } catch { /* source may already have stopped */ }
-      layer.source.disconnect(); layer.gain.disconnect(); layer.panner.disconnect();
+      layer.source.disconnect(); layer.filter.disconnect(); layer.gain.disconnect(); layer.panner.disconnect();
     }
-    this.layers.clear(); if (this.context && this.context.state !== "closed") await this.context.close();
+    this.layers.clear(); this.layerFilters.clear(); if (this.context && this.context.state !== "closed") await this.context.close();
     this.context = null; this.master = null; this.tiltLowShelf = null; this.tiltHighShelf = null;
     this.lowShelf = null; this.midPeak = null; this.highShelf = null; this.limiter = null;
   }
