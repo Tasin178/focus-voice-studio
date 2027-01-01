@@ -82,6 +82,7 @@ jobs:
         run: |
           npm run android:add
           npm run android:sync
+          npm run android:set-version
       - name: Build debug-signed alpha APK
         run: |
           chmod +x android/gradlew
@@ -191,7 +192,7 @@ jobs:
 
             SHA-256 checksums are included in `SHA256SUMS.txt`.
 
-            Android screen-off/background playback and native media controls are not yet implemented. DSP spectral validation and device/browser QA remain in progress.
+            Android screen-off/background playback and native media controls are not yet implemented. Browser/device QA, long-duration testing, and latency profiling remain in progress.
           files: |
             release-assets/focus-voice-studio.apk
             release-assets/focus-voice-studio.exe
