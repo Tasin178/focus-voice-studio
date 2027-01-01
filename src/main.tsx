@@ -23,6 +23,11 @@ function App() {
   const [timerStatus, setTimerStatus] = useState("idle");
   const [error, setError] = useState("");
   const [stopSoundOnComplete, setStopSoundOnComplete] = useState(false);
+  const [customMode, setCustomMode] = useState(false);
+  const [layerMix, setLayerMix] = useState<Record<NoiseColor, { gain: number; pan: number }>>({ white: { gain: 35, pan: 0 }, pink: { gain: 35, pan: 0 }, brown: { gain: 25, pan: 0 } });
+  const [eq, setEq] = useState({ low: 0, mid: 0, high: 0 });
+  const [compressor, setCompressor] = useState({ threshold: -12, ratio: 3 });
+  const [muted, setMuted] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -100,6 +105,34 @@ function App() {
           <button className={active.includes(color) ? "toggle on" : "toggle"} onClick={() => void toggle(color)} aria-pressed={active.includes(color)}>{active.includes(color) ? "Stop" : "Play"}</button>
         </article>)}
       </div>
+      <div className="custom-mode-head">
+        <div><span className="eyebrow">CUSTOM MODE / T_ENGINE</span><h3>Build your own sound</h3><p>Mix layers independently and shape the output. Presets are starting points, not prescriptions.</p></div>
+        <button type="button" className="quiet" aria-expanded={customMode} onClick={() => setCustomMode(value => !value)}>{customMode ? "Hide custom controls" : "Open custom mode"}</button>
+      </div>
+      {customMode && <div className="custom-mode">
+        <div className="custom-layer-grid">
+          {(["white", "pink", "brown"] as const).map(color => <div className="custom-layer" key={color}>
+            <strong>{color[0].toUpperCase() + color.slice(1)} layer</strong>
+            <label>Layer level <output>{layerMix[color].gain}%</output><input type="range" min="0" max="100" value={layerMix[color].gain} onChange={event => { const gain = Number(event.target.value); setLayerMix(current => ({ ...current, [color]: { ...current[color], gain } })); engine.setLayerGain(color, gain / 100); }} /></label>
+            <label>Stereo pan <output>{layerMix[color].pan === 0 ? "Center" : layerMix[color].pan < 0 ? "L " + Math.abs(layerMix[color].pan) + "%" : "R " + layerMix[color].pan + "%"}</output><input type="range" min="-100" max="100" value={layerMix[color].pan} onChange={event => { const pan = Number(event.target.value); setLayerMix(current => ({ ...current, [color]: { ...current[color], pan } })); engine.setLayerPan(color, pan / 100); }} /></label>
+          </div>)}
+        </div>
+        <div className="custom-presets"><span>Starting profiles</span>
+          <button type="button" onClick={() => { setEq({ low: 0, mid: 0, high: 0 }); setCompressor({ threshold: -12, ratio: 3 }); engine.setEqualizer({ lowGainDb: 0, midGainDb: 0, highGainDb: 0 }); engine.setCompressor({ threshold: -12, ratio: 3 }); }}>Neutral</button>
+          <button type="button" onClick={() => { setEq({ low: 3, mid: -1, high: -2 }); setCompressor({ threshold: -18, ratio: 2 }); engine.setEqualizer({ lowGainDb: 3, midGainDb: -1, highGainDb: -2 }); engine.setCompressor({ threshold: -18, ratio: 2 }); }}>Warm</button>
+          <button type="button" onClick={() => { setEq({ low: -2, mid: 1, high: 3 }); setCompressor({ threshold: -10, ratio: 4 }); engine.setEqualizer({ lowGainDb: -2, midGainDb: 1, highGainDb: 3 }); engine.setCompressor({ threshold: -10, ratio: 4 }); }}>Airy</button>
+          <button type="button" onClick={() => { setEq({ low: 2, mid: 1, high: -4 }); setCompressor({ threshold: -20, ratio: 2 }); engine.setEqualizer({ lowGainDb: 2, midGainDb: 1, highGainDb: -4 }); engine.setCompressor({ threshold: -20, ratio: 2 }); }}>Soft</button>
+        </div>
+        <div className="custom-dsp-grid">
+          <label>Low frequency <output>{eq.low} dB</output><input type="range" min="-12" max="12" value={eq.low} onChange={event => { const low = Number(event.target.value); setEq(current => ({ ...current, low })); engine.setEqualizer({ lowGainDb: low }); }} /></label>
+          <label>Mid frequency <output>{eq.mid} dB</output><input type="range" min="-12" max="12" value={eq.mid} onChange={event => { const mid = Number(event.target.value); setEq(current => ({ ...current, mid })); engine.setEqualizer({ midGainDb: mid }); }} /></label>
+          <label>High frequency <output>{eq.high} dB</output><input type="range" min="-12" max="12" value={eq.high} onChange={event => { const high = Number(event.target.value); setEq(current => ({ ...current, high })); engine.setEqualizer({ highGainDb: high }); }} /></label>
+          <label>Compressor threshold <output>{compressor.threshold} dB</output><input type="range" min="-36" max="0" value={compressor.threshold} onChange={event => { const threshold = Number(event.target.value); setCompressor(current => ({ ...current, threshold })); engine.setCompressor({ threshold }); }} /></label>
+          <label>Compressor ratio <output>{compressor.ratio}:1</output><input type="range" min="1" max="12" step="0.5" value={compressor.ratio} onChange={event => { const ratio = Number(event.target.value); setCompressor(current => ({ ...current, ratio })); engine.setCompressor({ ratio }); }} /></label>
+          <label className="custom-mute"><input type="checkbox" checked={muted} onChange={event => { setMuted(event.target.checked); engine.setMuted(event.target.checked); }} /> Mute master output</label>
+        </div>
+        <p className="custom-note">Layer levels, stereo pan, EQ and compression are real-time controls. Compression is not a calibrated hearing-safety limiter; keep device volume conservative.</p>
+      </div>}
       <div className="mixer">
         <div><label htmlFor="volume">MASTER LEVEL</label><span>{volume}%</span></div>
         <input id="volume" type="range" min="0" max="70" value={volume} onChange={event => { const value = Number(event.target.value); setVolume(value); engine.setMasterVolume(value / 100); }} />
