@@ -124,8 +124,10 @@ class TEngineProcessor extends AudioWorkletProcessor {
     for (let layer=0;layer<this.layerIds.length;layer++) {
       const channel = inputs[layer]?.[0];
       const offset = layer*this.maxFrames;
-      if (channel) this.inputView.set(channel.subarray(0,frames),offset);
-      else this.inputView.fill(0,offset,offset+frames);
+      if (channel && channel.length === frames) this.inputView.set(channel,offset);
+      else if (channel) {
+        for (let frame=0;frame<frames;frame++) this.inputView[offset+frame]=channel[frame] || 0;
+      } else this.inputView.fill(0,offset,offset+frames);
     }
     const status = this.wasm.t_engine_process_multi(this.engine,this.layerIdsPtr,this.inputPtrsPtr,
       this.layerIds.length,frames,this.outputPtr,BigInt(this.frameCursor));
