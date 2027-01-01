@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { APP_VERSION } from "./app/version";
 import { AudioEngine } from "./audio/AudioEngine";
 import type { NoiseColor } from "./audio/noise";
 import { FocusTimer } from "./timer/FocusTimer";
@@ -81,7 +82,7 @@ function App() {
   return <main className="shell">
     <header className="topbar">
       <a className="brand" href="#" aria-label="Focus Voice Studio home"><span className="brand-mark">◒</span> focus<span>voice</span> studio</a>
-      <div className="header-tools"><span className="version">ALPHA 0.1.0</span><UpdateControl /></div>
+      <div className="header-tools"><span className="version">{APP_VERSION}</span><UpdateControl /></div>
     </header>
 
     <section className="hero">
@@ -116,7 +117,7 @@ function App() {
 
     <section className="note"><span>✳</span><p><strong>A note on the science</strong><br/>Noise can help mask some distractions, but it does not cancel external sound and no sound is proven to boost focus for everyone. White and pink noise have limited, population-specific research; brown noise is experimental. Your response is personal.</p></section>
     {error && <p className="error" role="alert">{error}</p>}
-    <footer><span>FOCUS VOICE STUDIO · ALPHA 0.1.0</span><span>LOCAL BY DESIGN · NO ACCOUNT NEEDED</span></footer>
+    <footer><span>FOCUS VOICE STUDIO · {APP_VERSION}</span><span>LOCAL BY DESIGN · NO ACCOUNT NEEDED</span></footer>
   </main>;
 }
 

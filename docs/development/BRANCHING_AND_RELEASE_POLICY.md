@@ -31,4 +31,4 @@ The immediate product goal is a reliable, low-friction focus sound environment:
 - offline-first operation and a standalone HTML build;
 - robust audio lifecycle and platform behavior.
 
-New features must support that purpose or reduce reliability, accessibility, or maintenance risk. Feature count is not a success metric.
+Focus Voice Studio's user-facing surface stays low-friction; the underlying T_Engine is intentionally broader. T_Engine should remain a powerful, reusable audio platform with its own standalone control app and an API suitable for unrelated projects. Keep advanced controls in the engine/studio surface rather than forcing every Focus Voice user to navigate them. Reliability, audio quality, interoperability, and measurable behavior matter more than feature count.

@@ -58,4 +58,4 @@ Noise colors are convenience generators, not medical or performance treatments. 
 
 ## Validation and release gate
 
-Unit tests cover arbitrary PCM IDs, parameter bounds, events, cancellation, compatibility behavior, and preset application. Release qualification still needs browser/device matrix checks, spectral validation for each generator, long-duration soak testing, suspend/resume checks on real devices, CPU/memory profiling, and measured latency tests. Do not describe the engine as certified or studio-grade until those checks have passed.
+Unit tests cover arbitrary PCM IDs, parameter bounds, events, one-shot lifecycle synchronization, cancellation, compatibility behavior, and preset application. Welch-style octave-band regression tests verify the approximate spectral slopes of white, pink, and brown noise. Release qualification still needs browser/device matrix checks, long-duration soak testing, suspend/resume checks on real devices, CPU/memory profiling, and measured latency tests. Do not describe the engine as certified or studio-grade until those checks have passed.
