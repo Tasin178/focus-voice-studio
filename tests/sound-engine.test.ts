@@ -10,7 +10,8 @@ function createOutput(): AudioOutput & {
   muted: boolean;
   pan: number;
   equalizer: { lowGainDb: number; midGainDb: number; highGainDb: number };
-  compressor: { threshold: number; knee: number; ratio: number; attack: number; release: number };\n  filter: { type: string; frequencyHz: number; resonanceQ: number };
+  compressor: { threshold: number; knee: number; ratio: number; attack: number; release: number };
+  filter: { type: string; frequencyHz: number; resonanceQ: number };
   endedHandler: ((id: string) => void) | null;
 } {
   const output = {
@@ -20,11 +21,13 @@ function createOutput(): AudioOutput & {
     muted: false,
     pan: 0,
     equalizer: { lowGainDb: 0, midGainDb: 0, highGainDb: 0 },
-    compressor: { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 },\n    filter: { type: "allpass", frequencyHz: 20_000, resonanceQ: 0.707 },
+    compressor: { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 },
+    filter: { type: "allpass", frequencyHz: 20_000, resonanceQ: 0.707 },
     endedHandler: null as ((id: string) => void) | null,
     startLayer: vi.fn(async (id: string) => { output.started.push(id); }),
     setLayerGain: vi.fn(),
-    setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),\n    setLayerFilter: vi.fn((_id: string, value: typeof output.filter) => { output.filter = value; }),
+    setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
+    setLayerFilter: vi.fn((_id: string, value: typeof output.filter) => { output.filter = value; }),
     stopLayer: vi.fn((id: string) => { output.stopped.push(id); }),
     stopAll: vi.fn(),
     setMasterGain: vi.fn((value: number) => { output.master = value; }),
