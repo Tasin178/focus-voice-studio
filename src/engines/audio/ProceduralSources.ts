@@ -4,6 +4,8 @@
  * These are sound-design primitives, not claims that a given frequency improves
  * attention, sleep, or health. Frequencies are user-selected acoustic parameters.
  */
+import { createNoiseSamples } from "../../audio/noise";
+
 export type ToneWaveform = "sine" | "triangle" | "square" | "sawtooth";
 
 export interface ToneSourceOptions {
@@ -132,7 +134,7 @@ export function createMultiToneSamples(options: MultiToneSourceOptions): Float32
   for (const source of sources) {
     for (let i = 0; i < result.length; i++) result[i] += source[i] * scale;
   }
-  return result;
+  return limitSourcePeak(result);
 }
 
 
@@ -232,7 +234,7 @@ export function createProceduralSourceSamples(options: ProceduralSourceOptions):
       previous = white;
       previousDifference = difference;
     }
-    return result;
+    return limitSourcePeak(result);
   }
 
   if (type === "lowpass-noise") {
