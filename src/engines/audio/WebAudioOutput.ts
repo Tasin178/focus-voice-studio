@@ -1,4 +1,4 @@
-import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, AutomationPoint, LayerEffect, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
+import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, AutomationLane, AutomationPoint, LayerEffect, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
 interface LayerNodes { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; panner: StereoPannerNode; effectNodes: AudioNode[]; effectOscillators: OscillatorNode[]; effectMixGain: GainNode; targetGain: number; generation: number; }
 type AudioContextFactory = () => AudioContext;
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
@@ -308,6 +308,58 @@ export class WebAudioOutput implements AudioOutput {
     const layer = this.layers.get(id);
     if (!layer || !this.context) return;
     this.scheduleParameter(layer.panner.pan, points);
+  }
+
+  scheduleLayerGainLane(id: AudioLayerId, lane: AutomationLane): void {
+    const layer = this.layers.get(id);
+    if (!layer || !this.context) throw new RangeError("Automation requires an active layer.");
+    this.scheduleLane(layer.gain.gain, lane, 0, 1);
+  }
+
+  scheduleLayerPanLane(id: AudioLayerId, lane: AutomationLane): void {
+    const layer = this.layers.get(id);
+    if (!layer || !this.context) throw new RangeError("Automation requires an active layer.");
+    this.scheduleLane(layer.panner.pan, lane, -1, 1);
+  }
+
+  private scheduleLane(parameter: AudioParam, lane: AutomationLane, min: number, max: number): void {
+    if (!lane || !Array.isArray(lane.points) || lane.points.length < 2 || lane.points.length > 256 ||
+        (lane.timebase !== "seconds" && lane.timebase !== "beats")) {
+      throw new RangeError("Automation lane requires 2 to 256 points and a valid timebase.");
+    }
+    const loopCount = lane.loopCount ?? 1;
+    if (!Number.isInteger(loopCount) || loopCount < 1 || loopCount > 256) {
+      throw new RangeError("Automation loopCount must be an integer in [1, 256].");
+    }
+    if (lane.timebase === "beats" &&
+        (!Number.isFinite(lane.tempoBpm) || (lane.tempoBpm ?? 0) < 20 || (lane.tempoBpm ?? 0) > 300)) {
+      throw new RangeError("Beat-based automation requires tempoBpm in [20, 300].");
+    }
+    const secondsPerUnit = lane.timebase === "beats" ? 60 / lane.tempoBpm! : 1;
+    const periodUnits = lane.points[lane.points.length - 1].position;
+    if (!Number.isFinite(periodUnits) || periodUnits <= 0 ||
+        (loopCount > 1 && lane.points[0].position !== 0)) {
+      throw new RangeError("Looped automation must start at zero and have a positive period.");
+    }
+    const expanded: AutomationPoint[] = [];
+    for (let loop = 0; loop < loopCount; loop++) {
+      for (let index = 0; index < lane.points.length; index++) {
+        const point = lane.points[index];
+        if (!Number.isFinite(point.position) || point.position < 0 ||
+            (index > 0 && point.position <= lane.points[index - 1].position) ||
+            !Number.isFinite(point.value) || point.value < min || point.value > max ||
+            !["step", "linear", "exponential", undefined].includes(point.curve)) {
+          throw new RangeError("Invalid automation lane point.");
+        }
+        expanded.push({
+          timeSeconds: (point.position + loop * periodUnits) * secondsPerUnit,
+          value: point.value,
+          curve: point.curve
+        });
+      }
+    }
+    if (expanded.length > 4096) throw new RangeError("Expanded automation lane exceeds 4096 points.");
+    this.scheduleParameter(parameter, expanded);
   }
 
   cancelLayerAutomation(id: AudioLayerId): void {
