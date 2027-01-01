@@ -101,9 +101,30 @@ pub unsafe extern "C" fn t_engine_create_graph(
     GraphRuntime::new(spec, automation_capacity).map(|v| Box::into_raw(Box::new(v))).unwrap_or(std::ptr::null_mut())
 }
 
+
+/// Allocate aligned descriptor storage as u64 words for the WASM host.
+/// # Safety
+/// The returned pointer must be released once with t_engine_dealloc_words and the same word count.
+#[no_mangle]
+pub extern "C" fn t_engine_alloc_words(word_count: usize) -> *mut u64 {
+    if word_count == 0 || word_count > 32768 { return std::ptr::null_mut(); }
+    let mut buffer = vec![0_u64; word_count].into_boxed_slice();
+    let pointer = buffer.as_mut_ptr();
+    std::mem::forget(buffer);
+    pointer
+}
+/// # Safety
+/// Pointer must be a live allocation returned by t_engine_alloc_words with this word count.
+#[no_mangle]
+pub unsafe extern "C" fn t_engine_dealloc_words(pointer: *mut u64, word_count: usize) {
+    if !pointer.is_null() && word_count > 0 && word_count <= 32768 {
+        drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(pointer, word_count)));
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn t_engine_alloc(sample_count: usize) -> *mut f32 {
-    if sample_count == 0 || sample_count > MAX_FRAMES * 2 { return std::ptr::null_mut(); }
+    if sample_count == 0 || sample_count > MAX_FRAMES * MAX_LAYERS { return std::ptr::null_mut(); }
     let mut buffer = vec![0.0_f32; sample_count].into_boxed_slice();
     let pointer = buffer.as_mut_ptr(); std::mem::forget(buffer); pointer
 }
