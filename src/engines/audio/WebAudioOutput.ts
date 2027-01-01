@@ -337,7 +337,9 @@ export class WebAudioOutput implements AudioOutput {
     }
     const secondsPerUnit = lane.timebase === "beats" ? 60 / lane.tempoBpm! : 1;
     const periodUnits = lane.points[lane.points.length - 1].position;
-    if (!Number.isFinite(periodUnits) || periodUnits <= 0 ||
+    if (lane.points.length * loopCount > 4096) throw new RangeError("Expanded automation lane exceeds 4096 points.");
+    if (!Number.isFinite(periodUnits) || periodUnits <= 0 || periodUnits > 3600 ||
+        periodUnits * secondsPerUnit > 3600 ||
         (loopCount > 1 && lane.points[0].position !== 0)) {
       throw new RangeError("Looped automation must start at zero and have a positive period.");
     }
@@ -345,7 +347,7 @@ export class WebAudioOutput implements AudioOutput {
     for (let loop = 0; loop < loopCount; loop++) {
       for (let index = 0; index < lane.points.length; index++) {
         const point = lane.points[index];
-        if (!Number.isFinite(point.position) || point.position < 0 ||
+        if (!Number.isFinite(point.position) || point.position < 0 || point.position > 3600 ||
             (index > 0 && point.position <= lane.points[index - 1].position) ||
             !Number.isFinite(point.value) || point.value < min || point.value > max ||
             !["step", "linear", "exponential", undefined].includes(point.curve)) {
@@ -358,7 +360,6 @@ export class WebAudioOutput implements AudioOutput {
         });
       }
     }
-    if (expanded.length > 4096) throw new RangeError("Expanded automation lane exceeds 4096 points.");
     this.scheduleParameter(parameter, expanded);
   }
 
