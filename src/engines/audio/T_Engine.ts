@@ -366,6 +366,7 @@ export class T_Engine {
 
   applyPreset(preset: TEnginePreset): void {
     this.assertAlive();
+    this.validatePreset(preset);
     if (preset.masterGain !== undefined) this.setMasterGain(preset.masterGain);
     if (preset.muted !== undefined) this.setMuted(preset.muted);
     if (preset.equalizer) this.setEqualizer(preset.equalizer);
@@ -374,6 +375,7 @@ export class T_Engine {
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
       if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
+      if (settings.filter !== undefined) this.setLayerFilter(id, settings.filter);
     }
   }
 
