@@ -1,0 +1,30 @@
+name: Alpha CI
+on:
+  pull_request:
+  push:
+    branches: [main, "alpha/**"]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm install --package-lock-only
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:standalone
+      - name: Verify standalone artifact exists
+        run: test -s dist/index.html && cp dist/index.html dist/focus-voice-studio.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focus-voice-studio-alpha-web
+          path: |
+            dist/
+          if-no-files-found: error
