@@ -319,7 +319,7 @@ export class T_Engine {
     this.listeners.clear();
   }
 
-  private emit(event: Omit<TEngineEvent, "snapshot">): void {
+  private emit(event: { type: "layer-started" | "layer-stopped"; id: AudioLayerId } | { type: "settings-changed" | "disposed" }): void {
     const complete = { ...event, snapshot: this.snapshot } as TEngineEvent;
     for (const listener of this.listeners) listener(complete);
   }

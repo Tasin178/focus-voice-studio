@@ -22,7 +22,7 @@ function createOutput(): AudioOutput & {
     compressor: { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 },
     startLayer: vi.fn(async (id: string) => { output.started.push(id); }),
     setLayerGain: vi.fn(),
-    setLayerPan: vi.fn((id: string, value: number) => { output.pan = value; }),
+    setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
     stopLayer: vi.fn((id: string) => { output.stopped.push(id); }),
     stopAll: vi.fn(),
     setMasterGain: vi.fn((value: number) => { output.master = value; }),
