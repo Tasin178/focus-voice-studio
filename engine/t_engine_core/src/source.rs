@@ -93,13 +93,13 @@ fn validate_frequency(value: f32, sample_rate: u32) -> Result<(), &'static str> 
 }
 
 fn random_unit(state: &mut u64) -> f32 {
-    // SplitMix64: small, deterministic, and independent of platform RNG facilities.
-    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    let mut value = *state;
-    value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    value ^= value >> 31;
-    ((value >> 40) as u32) as f32 / 16_777_216.0
+    // Mulberry32, kept bit-for-bit compatible with the TypeScript sourceRandom()
+    // and src/audio/noise.ts seededRandom() implementations.
+    let mut value = (*state as u32).wrapping_add(0x6D2B_79F5);
+    *state = u64::from(value);
+    value = (value ^ (value >> 15)).wrapping_mul(value | 1);
+    value ^= value.wrapping_add((value ^ (value >> 7)).wrapping_mul(value | 61));
+    (value ^ (value >> 14)) as f32 / 4_294_967_296.0
 }
 
 fn waveform(phase: f32, shape: Waveform, sample_rate: u32, fundamental_hz: f32) -> f32 {
@@ -288,4 +288,24 @@ pub fn render_source(spec: &SourceSpec, config: EngineConfig) -> Result<Rendered
         for sample in &mut samples { *sample *= scale; }
     }
     Ok(RenderedSource { sample_rate: rate, samples })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seeded_rng_matches_typescript_mulberry32_golden_vector() {
+        let mut state = 0x71e91_u64;
+        let expected = [
+            0.5366798043_f32,
+            0.5893151164_f32,
+            0.0286440160_f32,
+            0.9205579758_f32,
+            0.8374115229_f32,
+        ];
+        for value in expected {
+            assert!((random_unit(&mut state) - value).abs() < 1e-7);
+        }
+    }
 }
