@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { GitHubReleaseChecker } from "../../update/GitHubReleaseChecker";
 import type { UpdateCheckResult } from "../../update/types";
-
-const APP_VERSION = "0.1.0-alpha.1";
+import { APP_VERSION } from "../../app/version";
 
 export function UpdateControl() {
   const checker = useMemo(() => new GitHubReleaseChecker(APP_VERSION), []);
