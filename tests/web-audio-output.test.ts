@@ -108,6 +108,36 @@ describe("WebAudioOutput argument validation", () => {
     expect(() => output.scheduleLayerGain?.("missing", [{ timeSeconds: 0, value: 0.2, curve: "unknown" as never }])).toThrow(RangeError);
   });
 
+  it("schedules finite looping beat-based automation on the audio clock", async () => {
+    const fake = createFakeAudioContext();
+    const output = new WebAudioOutput(() => fake.context);
+    await output.startLayer("tempo.pad", new Float32Array(128).fill(0.1), 8000, { fadeInSeconds: 0 });
+    output.scheduleLayerGainLane("tempo.pad", {
+      timebase: "beats",
+      tempoBpm: 120,
+      loopCount: 3,
+      points: [
+        { position: 0, value: 0.2 },
+        { position: 2, value: 0.8, curve: "linear" },
+        { position: 4, value: 0.4, curve: "linear" }
+      ]
+    });
+    output.scheduleLayerPanLane("tempo.pad", {
+      timebase: "seconds",
+      loopCount: 2,
+      points: [{ position: 0, value: -0.5 }, { position: 1.5, value: 0.5 }]
+    });
+    expect(() => output.scheduleLayerGainLane("tempo.pad", {
+      timebase: "beats", tempoBpm: 500, loopCount: 2,
+      points: [{ position: 0, value: 0 }, { position: 4, value: 1 }]
+    })).toThrow(RangeError);
+    expect(() => output.scheduleLayerGainLane("tempo.pad", {
+      timebase: "seconds", loopCount: 257,
+      points: [{ position: 0, value: 0 }, { position: 1, value: 1 }]
+    })).toThrow(RangeError);
+    await output.dispose();
+  });
+
   it("rejects unsafe effect-chain parameters before building audio nodes", () => {
     const output = new WebAudioOutput();
     expect(() => output.setLayerEffects?.("layer", [
