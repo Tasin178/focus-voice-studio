@@ -28,6 +28,7 @@ A tag-driven GitHub Actions workflow builds all three independently, validates t
 - Brown noise is experimental and should not be described as scientifically superior.
 
 ## Product planning, research, and architecture
+- [Branching and release policy](docs/development/BRANCHING_AND_RELEASE_POLICY.md)
 - [Long-term product roadmap](docs/product/LONG_TERM_ROADMAP.md)
 - [User journey and market research](docs/research/USER_JOURNEY_AND_MARKET_RESEARCH.md)
 - [Scientific evidence and safety](docs/research/SCIENTIFIC_EVIDENCE.md)
