@@ -1,0 +1,39 @@
+name: Repair alpha release asset
+
+on:
+  push:
+    branches:
+      - "release-repair/**"
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  restore-android-apk:
+    name: Restore Android APK on existing prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the validated Android alpha artifact
+        uses: actions/download-artifact@v4
+        with:
+          repository: ${{ github.repository }}
+          run-id: 53116884466
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          name: release-android
+          path: repair-assets
+      - name: Verify the exact APK file
+        run: |
+          test -s repair-assets/focus-voice-studio.apk
+          sha256sum repair-assets/focus-voice-studio.apk
+      - name: Restore only the missing APK asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-alpha.1
+          target_commitish: 419de7d957915d63617a2e840ede4a441934383a
+          name: Focus Voice Studio v0.1.0-alpha.1
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: repair-assets/focus-voice-studio.apk
