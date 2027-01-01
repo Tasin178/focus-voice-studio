@@ -72,6 +72,9 @@ export class T_Engine {
   /** Persistent per-layer defaults let presets configure layers before playback. */
   private readonly layerSettings = new Map<AudioLayerId, { gain: number; pan: number }>();
   private readonly layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
+  private readonly layerSources = new Map<AudioLayerId, { samples: Float32Array; sampleRate: number; options: TEnginePlayOptions }>();
+  private readonly mutedLayers = new Set<AudioLayerId>();
+  private soloedLayer: AudioLayerId | null = null;
   private readonly pending = new Map<AudioLayerId, number>();
   private readonly cancelled = new Set<number>();
   private readonly listeners = new Set<(event: TEngineEvent) => void>();
@@ -112,6 +115,10 @@ export class T_Engine {
       if (this.active.delete(id)) this.emit({ type: "layer-stopped", id });
     });
   }
+
+  get layerOrder(): readonly AudioLayerId[] { return [...this.active.keys()]; }
+  get mutedLayerIds(): readonly AudioLayerId[] { return [...this.mutedLayers]; }
+  get soloedLayerId(): AudioLayerId | null { return this.soloedLayer; }
 
   get snapshot(): AudioEngineSnapshot {
     const outputState = this.output.getDiagnostics?.().state;
@@ -189,16 +196,18 @@ export class T_Engine {
     assertFinite(options.pan ?? saved?.pan ?? 0, "Layer pan");
     const gain = clamp(options.gain ?? saved?.gain ?? 1, 0, 1);
     const pan = clamp(options.pan ?? saved?.pan ?? 0, -1, 1);
+    const outputGain = this.isLayerAudible(id) ? gain : 0;
     const fadeInSeconds = options.fadeInSeconds ?? this.defaultFadeIn;
     if (!Number.isFinite(fadeInSeconds) || fadeInSeconds < 0) {
       throw new RangeError("fadeInSeconds must be finite and non-negative.");
     }
 
+    this.layerSources.set(id, { samples, sampleRate, options: { ...options } });
     const token = ++this.operation;
     this.pending.set(id, token);
     try {
       await this.output.startLayer(id, samples, sampleRate, {
-        gain, pan, fadeInSeconds, loop: options.loop ?? true
+        gain: outputGain, pan, fadeInSeconds, loop: options.loop ?? true
       });
       if (this.disposed || this.cancelled.has(token)) {
         this.output.stopLayer(id, 0.02);
@@ -250,7 +259,7 @@ export class T_Engine {
     state.gain = value;
     this.layerSettings.set(id, state);
     if (this.active.has(id)) this.active.set(id, state);
-    this.output.setLayerGain(id, value, rampSeconds);
+    this.output.setLayerGain(id, this.isLayerAudible(id) ? value : 0, rampSeconds);
     this.emit({ type: "settings-changed" });
   }
 
@@ -303,6 +312,82 @@ export class T_Engine {
       }
       previousTime = point.timeSeconds;
     }
+  }
+
+  setLayerMute(id: AudioLayerId, muted: boolean, rampSeconds = 0.04): void {
+    this.assertAlive();
+    if (!id.trim() || !Number.isFinite(rampSeconds) || rampSeconds < 0) throw new RangeError("Invalid layer mute target or ramp.");
+    if (muted) this.mutedLayers.add(id); else this.mutedLayers.delete(id);
+    const gain = this.layerSettings.get(id)?.gain ?? 1;
+    this.output.setLayerGain(id, this.isLayerAudible(id) ? gain : 0, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  setSoloLayer(id: AudioLayerId | null, rampSeconds = 0.04): void {
+    this.assertAlive();
+    if (id !== null && !id.trim()) throw new RangeError("Solo layer ID cannot be empty.");
+    if (!Number.isFinite(rampSeconds) || rampSeconds < 0) throw new RangeError("Solo ramp must be finite and non-negative.");
+    this.soloedLayer = id;
+    for (const [layerId, settings] of this.active) {
+      this.output.setLayerGain(layerId, this.isLayerAudible(layerId) ? settings.gain : 0, rampSeconds);
+    }
+    this.emit({ type: "settings-changed" });
+  }
+
+  async duplicateLayer(sourceId: AudioLayerId, targetId: AudioLayerId): Promise<void> {
+    this.assertAlive();
+    if (!targetId.trim() || sourceId === targetId || this.layerSources.has(targetId) ||
+        this.active.has(targetId) || this.pending.has(targetId)) throw new RangeError("Duplicate layer target must be a new non-empty ID.");
+    const source = this.layerSources.get(sourceId);
+    if (!source) throw new Error("The source layer has no retained PCM to duplicate.");
+    const settings = this.layerSettings.get(sourceId);
+    const filter = this.layerFilters.get(sourceId);
+    if (settings) {
+      this.setLayerGain(targetId, settings.gain);
+      this.setLayerPan(targetId, settings.pan);
+    }
+    if (filter) this.setLayerFilter(targetId, filter, 0);
+    await this.playSamples(targetId, source.samples, source.sampleRate, {
+      ...source.options, gain: settings?.gain ?? 1, pan: settings?.pan ?? 0
+    });
+  }
+
+  async renameLayer(sourceId: AudioLayerId, targetId: AudioLayerId): Promise<void> {
+    this.assertAlive();
+    if (!targetId.trim() || sourceId === targetId || this.layerSources.has(targetId) ||
+        this.active.has(targetId) || this.pending.has(targetId)) throw new RangeError("Rename target must be a new non-empty ID.");
+    await this.duplicateLayer(sourceId, targetId);
+    this.removeLayer(sourceId);
+  }
+
+  removeLayer(id: AudioLayerId, fadeOutSeconds = this.defaultFadeOut): void {
+    this.assertAlive();
+    this.stop(id, fadeOutSeconds);
+    this.layerSources.delete(id);
+    this.layerSettings.delete(id);
+    this.layerFilters.delete(id);
+    this.mutedLayers.delete(id);
+    this.output.clearLayerFilter?.(id);
+    if (this.soloedLayer === id) this.setSoloLayer(null);
+  }
+
+  moveLayer(id: AudioLayerId, targetIndex: number): void {
+    this.assertAlive();
+    const entries = [...this.active.entries()];
+    const currentIndex = entries.findIndex(([layerId]) => layerId === id);
+    if (currentIndex < 0) throw new Error("Only active layers can be reordered.");
+    if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= entries.length) {
+      throw new RangeError("Layer order index is out of range.");
+    }
+    const [entry] = entries.splice(currentIndex, 1);
+    entries.splice(targetIndex, 0, entry);
+    this.active.clear();
+    for (const [layerId, settings] of entries) this.active.set(layerId, settings);
+    this.emit({ type: "settings-changed" });
+  }
+
+  private isLayerAudible(id: AudioLayerId): boolean {
+    return !this.mutedLayers.has(id) && (this.soloedLayer === null || this.soloedLayer === id);
   }
 
   /** Configure a per-layer filter, including before the layer is started. */
@@ -499,6 +584,9 @@ export class T_Engine {
     this.active.clear();
     this.layerSettings.clear();
     this.layerFilters.clear();
+    this.layerSources.clear();
+    this.mutedLayers.clear();
+    this.soloedLayer = null;
     await this.output.dispose();
     this.emit({ type: "disposed" });
     this.listeners.clear();
