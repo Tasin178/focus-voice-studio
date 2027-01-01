@@ -1,5 +1,5 @@
 import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, AutomationPoint, LayerEffect, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
-interface LayerNodes { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; panner: StereoPannerNode; effectNodes: AudioNode[]; effectOscillators: OscillatorNode[]; targetGain: number; generation: number; }
+interface LayerNodes { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; panner: StereoPannerNode; effectNodes: AudioNode[]; effectOscillators: OscillatorNode[]; effectMixGain: GainNode; targetGain: number; generation: number; }
 type AudioContextFactory = () => AudioContext;
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
 const DEFAULT_COMPRESSOR: AudioCompressorSettings = { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 };
@@ -87,15 +87,16 @@ export class WebAudioOutput implements AudioOutput {
     if (fade > 0) gain.gain.linearRampToValueAtTime(initialGain, context.currentTime + fade);
     const effectNodes: AudioNode[] = [], effectOscillators: OscillatorNode[] = [];
     source.connect(filter);
-    this.connectEffectChain(context, filter, gain, this.layerEffects.get(id) ?? [], effectNodes, effectOscillators);
+    const effectMixGain = this.connectEffectChain(context, filter, gain, this.layerEffects.get(id) ?? [], effectNodes, effectOscillators, 1);
     gain.connect(panner); panner.connect(this.master!);
+    const layerState: LayerNodes = { source, filter, gain, panner, effectNodes, effectOscillators, effectMixGain, targetGain: initialGain, generation };
     source.onended = () => {
       const current = this.layers.get(id);
       if (current?.generation === generation) { this.layers.delete(id); this.layerEndedHandler?.(id); }
-      this.disconnectEffectChain(effectNodes, effectOscillators);
+      this.disconnectEffectChain(layerState.effectNodes, layerState.effectOscillators);
       source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect();
     };
-    this.layers.set(id, { source, filter, gain, panner, effectNodes, effectOscillators, targetGain: initialGain, generation });
+    this.layers.set(id, layerState);
     try { source.start(); } catch (error) {
       this.layers.delete(id); this.disconnectEffectChain(effectNodes, effectOscillators); source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); throw error;
     }
@@ -150,16 +151,21 @@ export class WebAudioOutput implements AudioOutput {
     const layer = this.layers.get(id);
     if (!layer || !this.context) return;
     const now = this.context.currentTime;
-    layer.gain.gain.cancelScheduledValues(now);
-    layer.gain.gain.setValueAtTime(layer.gain.gain.value, now);
-    layer.gain.gain.linearRampToValueAtTime(0, now + 0.012);
-    layer.filter.disconnect();
-    this.disconnectEffectChain(layer.effectNodes, layer.effectOscillators);
-    layer.effectNodes = [];
-    layer.effectOscillators = [];
-    this.connectEffectChain(this.context, layer.filter, layer.gain, value, layer.effectNodes, layer.effectOscillators);
-    layer.gain.gain.setValueAtTime(0, now + 0.014);
-    layer.gain.gain.linearRampToValueAtTime(layer.targetGain, now + 0.04);
+    const previousNodes = layer.effectNodes;
+    const previousOscillators = layer.effectOscillators;
+    const previousMix = layer.effectMixGain;
+    const nextNodes: AudioNode[] = [];
+    const nextOscillators: OscillatorNode[] = [];
+    const nextMix = this.connectEffectChain(this.context, layer.filter, layer.gain, value, nextNodes, nextOscillators, 0);
+    previousMix.gain.cancelScheduledValues(now);
+    previousMix.gain.setValueAtTime(previousMix.gain.value, now);
+    previousMix.gain.linearRampToValueAtTime(0, now + 0.035);
+    nextMix.gain.setValueAtTime(0, now);
+    nextMix.gain.linearRampToValueAtTime(1, now + 0.035);
+    layer.effectNodes = nextNodes;
+    layer.effectOscillators = nextOscillators;
+    layer.effectMixGain = nextMix;
+    window.setTimeout(() => this.disconnectEffectChain(previousNodes, previousOscillators), 60);
   }
 
   clearLayerEffects(id: AudioLayerId): void {
@@ -198,8 +204,9 @@ export class WebAudioOutput implements AudioOutput {
     output: AudioNode,
     effects: readonly LayerEffect[],
     nodes: AudioNode[],
-    oscillators: OscillatorNode[]
-  ): void {
+    oscillators: OscillatorNode[],
+    initialMix: number
+  ): GainNode {
     let current = input;
     for (const effect of effects) {
       if (effect.enabled === false) continue;
@@ -271,7 +278,12 @@ export class WebAudioOutput implements AudioOutput {
         nodes.push(groupIn, groupOut, convolver, dry, wet);
       }
     }
-    current.connect(output);
+    const chainMix = context.createGain();
+    chainMix.gain.value = initialMix;
+    current.connect(chainMix);
+    chainMix.connect(output);
+    nodes.push(chainMix);
+    return chainMix;
   }
 
   private disconnectEffectChain(nodes: AudioNode[], oscillators: OscillatorNode[]): void {
