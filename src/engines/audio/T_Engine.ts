@@ -554,7 +554,8 @@ export class T_Engine {
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
       if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
-      if (settings.filter !== undefined) this.setLayerFilter(id, settings.filter);\n      if (settings.effects !== undefined) this.setLayerEffects(id, settings.effects);
+      if (settings.filter !== undefined) this.setLayerFilter(id, settings.filter);
+      if (settings.effects !== undefined) this.setLayerEffects(id, settings.effects);
     }
   }
 
