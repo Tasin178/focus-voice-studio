@@ -5,6 +5,10 @@ on:
     branches: [main, testing]
 permissions:
   contents: read
+
+concurrency:
+  group: focus-voice-studio-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   checks:
     runs-on: ubuntu-latest
