@@ -7,20 +7,22 @@
     "node": ">=26.0.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:standalone": "tsc -b && vite build --mode standalone",
-    "build:windows": "tauri build --bundles nsis",
+    "dev": "npm run build:wasm && vite",
+    "build": "npm run build:wasm && tsc -b && vite build",
+    "build:standalone": "npm run build:wasm && tsc -b && vite build --mode standalone",
+    "build:windows": "npm run build:wasm && tauri build --bundles nsis",
     "android:add": "cap add android",
     "android:sync": "cap sync android",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -b --pretty false",
+    "typecheck": "npm run build:wasm && tsc -b --pretty false",
     "tauri": "tauri",
     "verify:release-assets": "node scripts/verify-release-assets.mjs",
-    "build:t-engine": "vite build --config vite.tengine.config.ts --mode standalone --outDir dist-t-engine",
-    "android:set-version": "node scripts/set-android-version.mjs"
+    "build:t-engine": "npm run build:wasm && vite build --config vite.tengine.config.ts --mode standalone --outDir dist-t-engine",
+    "android:set-version": "node scripts/set-android-version.mjs",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "test:wasm-browser": "node scripts/test-wasm-offline-browser.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.1.1",

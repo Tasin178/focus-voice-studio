@@ -49,3 +49,40 @@ describe("procedural tonal sources", () => {
     })).toThrow(RangeError);
   });
 });
+
+
+describe("procedural source catalogue", () => {
+  const families = [
+    "white-noise", "pink-noise", "brown-noise", "blue-noise", "violet-noise",
+    "lowpass-noise", "sine-oscillator", "triangle-oscillator", "square-oscillator",
+    "sawtooth-oscillator", "multi-tone", "am-tone", "frequency-sweep",
+    "harmonic-stack", "pulse-train", "sample-hold"
+  ] as const;
+
+  it("generates every catalogue family deterministically with bounded finite samples", async () => {
+    const { createProceduralSourceSamples } = await import("../src/engines/audio/ProceduralSources");
+    for (const type of families) {
+      const options = {
+        type, sampleRate: 8000, durationSeconds: 0.25, seed: 12345,
+        amplitude: 0.4, frequencyHz: 180, endFrequencyHz: 900,
+        modulationRateHz: 5, modulationDepth: 0.6
+      };
+      const first = createProceduralSourceSamples(options);
+      const second = createProceduralSourceSamples(options);
+      expect(first).toEqual(second);
+      expect(first.length).toBe(2000);
+      expect(first.every(Number.isFinite)).toBe(true);
+      expect(Math.max(...first.map(Math.abs))).toBeLessThanOrEqual(0.951);
+    }
+  });
+
+  it("rejects non-finite generator controls and invalid modulation depth", async () => {
+    const { createProceduralSourceSamples } = await import("../src/engines/audio/ProceduralSources");
+    expect(() => createProceduralSourceSamples({
+      type: "am-tone", sampleRate: 48000, durationSeconds: 1, frequencyHz: Infinity
+    })).toThrow(RangeError);
+    expect(() => createProceduralSourceSamples({
+      type: "am-tone", sampleRate: 48000, durationSeconds: 1, modulationDepth: 1.1
+    })).toThrow(RangeError);
+  });
+});

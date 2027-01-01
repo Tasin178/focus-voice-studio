@@ -24,3 +24,5 @@
 .custom-mute input { width:auto; }
 .custom-note { margin:18px 0 0; color:var(--muted, #718078); font-size:12px; line-height:1.6; }
 @media(max-width:680px) { .custom-mode-head { align-items:flex-start; flex-direction:column; } .custom-layer-grid,.custom-dsp-grid { grid-template-columns:1fr; } }
+
+.engine-link{display:inline-flex;align-items:center;border:1px solid #a99af455;border-radius:8px;padding:8px 11px;color:#d9d2ff;background:#a99af410;text-decoration:none;font-size:11px;font-weight:750;white-space:nowrap}.engine-link:hover{background:#a99af425;border-color:#a99af4}
