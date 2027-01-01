@@ -87,13 +87,12 @@ export class WebAudioOutput implements AudioOutput {
     if (fade > 0) gain.gain.linearRampToValueAtTime(initialGain, context.currentTime + fade);
     const effectNodes: AudioNode[] = [], effectOscillators: OscillatorNode[] = [];
     source.connect(filter);
-    this.connectEffectChain(context, id, filter, gain, this.layerEffects.get(id) ?? [], effectNodes, effectOscillators);
+    this.connectEffectChain(context, filter, gain, this.layerEffects.get(id) ?? [], effectNodes, effectOscillators);
     gain.connect(panner); panner.connect(this.master!);
     source.onended = () => {
       const current = this.layers.get(id);
       if (current?.generation === generation) { this.layers.delete(id); this.layerEndedHandler?.(id); }
       this.disconnectEffectChain(effectNodes, effectOscillators);
-      this.disconnectEffectChain(current.effectNodes, current.effectOscillators);
       source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect();
     };
     this.layers.set(id, { source, filter, gain, panner, effectNodes, effectOscillators, targetGain: initialGain, generation });
@@ -158,7 +157,7 @@ export class WebAudioOutput implements AudioOutput {
     this.disconnectEffectChain(layer.effectNodes, layer.effectOscillators);
     layer.effectNodes = [];
     layer.effectOscillators = [];
-    this.connectEffectChain(this.context, id, layer.filter, layer.gain, value, layer.effectNodes, layer.effectOscillators);
+    this.connectEffectChain(this.context, layer.filter, layer.gain, value, layer.effectNodes, layer.effectOscillators);
     layer.gain.gain.setValueAtTime(0, now + 0.014);
     layer.gain.gain.linearRampToValueAtTime(layer.targetGain, now + 0.04);
   }
@@ -195,7 +194,6 @@ export class WebAudioOutput implements AudioOutput {
 
   private connectEffectChain(
     context: AudioContext,
-    id: AudioLayerId,
     input: AudioNode,
     output: AudioNode,
     effects: readonly LayerEffect[],
