@@ -6,6 +6,7 @@ platform-neutral and independent of Focus Voice Studio.
 ## Current scope
 
 - Bounded mono PCM generation with deterministic seeded noise.
+- Mulberry32 PRNG stream aligned with the TypeScript procedural-source RNG; a shared golden-vector test guards the sequence. Full per-source PCM parity is still an open gate.
 - White, pink, brown, blue and violet noise approximations.
 - Sine, triangle, square and sawtooth oscillators.
 - Multi-tone, frequency sweep, amplitude modulation, pulse train and sample-and-hold.
