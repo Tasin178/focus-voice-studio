@@ -12,8 +12,11 @@ function createSeed(): number {
   return values[0] || 1;
 }
 
+/** Coordinates sound layers without depending on a browser or native audio API. */
 export class SoundEngine {
   private active = new Set<NoiseColor>();
+  private pending = new Map<NoiseColor, number>();
+  private operation = 0;
   private masterGain = 0.22;
   private muted = false;
   private disposed = false;
@@ -38,20 +41,32 @@ export class SoundEngine {
 
   async start(color: NoiseColor): Promise<void> {
     this.assertAlive();
-    if (this.active.has(color)) return;
-    const samples = this.generator(color, this.sampleRate, createSeed());
-    await this.output.startLayer(color, samples, this.sampleRate, { gain: 1, fadeInSeconds: 0.8 });
-    this.active.add(color);
+    if (this.active.has(color) || this.pending.has(color)) return;
+    const token = ++this.operation;
+    this.pending.set(color, token);
+    try {
+      const samples = this.generator(color, this.sampleRate, createSeed());
+      await this.output.startLayer(color, samples, this.sampleRate, { gain: 1, fadeInSeconds: 0.8 });
+      if (this.disposed || this.pending.get(color) !== token) {
+        this.output.stopLayer(color, 0.02);
+        return;
+      }
+      this.active.add(color);
+    } finally {
+      if (this.pending.get(color) === token) this.pending.delete(color);
+    }
   }
 
   stop(color: NoiseColor, fadeOutSeconds = 0.25): void {
     if (this.disposed) return;
+    this.pending.delete(color);
     this.output.stopLayer(color, fadeOutSeconds);
     this.active.delete(color);
   }
 
   stopAll(fadeOutSeconds = 0.25): void {
     if (this.disposed) return;
+    this.pending.clear();
     this.output.stopAll(fadeOutSeconds);
     this.active.clear();
   }
@@ -81,6 +96,7 @@ export class SoundEngine {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.pending.clear();
     this.active.clear();
     await this.output.dispose();
   }
