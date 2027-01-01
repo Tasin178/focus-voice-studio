@@ -138,6 +138,8 @@ pub unsafe extern "C" fn t_engine_process_multi(
     }
 }
 /// Backwards-compatible one-layer process entry point.
+/// # Safety
+/// Engine and PCM pointers must satisfy the same live-memory requirements as `t_engine_process_multi`.
 #[no_mangle]
 pub unsafe extern "C" fn t_engine_process(engine: *mut GraphRuntime, input: *const f32, frames: usize, output: *mut f32) -> i32 {
     if input.is_null() { return -1; }
@@ -145,6 +147,8 @@ pub unsafe extern "C" fn t_engine_process(engine: *mut GraphRuntime, input: *con
     t_engine_process_multi(engine, ids.as_ptr(), ptrs.as_ptr(), 1, frames, output, 0)
 }
 /// target: 0 layer gain, 1 layer pan; curve: 0 step, 1 linear, 2 exponential.
+/// # Safety
+/// Engine must be a live handle returned by a create function and exclusively borrowed.
 #[no_mangle]
 pub unsafe extern "C" fn t_engine_schedule(
     engine: *mut GraphRuntime, layer_id: u32, target: u32, curve: u32,
@@ -156,6 +160,8 @@ pub unsafe extern "C" fn t_engine_schedule(
     let event = AutomationEvent { layer_id, target, start_frame, end_frame, start_value, end_value, curve };
     (*engine).schedule(event).map(|_| 0).unwrap_or(-2)
 }
+/// # Safety
+/// Engine must be a live handle returned by a create function and exclusively borrowed.
 #[no_mangle]
 pub unsafe extern "C" fn t_engine_cancel_automation(engine: *mut GraphRuntime, layer_id: u32, target: u32) -> i32 {
     if engine.is_null() { return -1; }
