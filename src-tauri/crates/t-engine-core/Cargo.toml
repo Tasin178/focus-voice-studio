@@ -1,0 +1,14 @@
+[package]
+name = "t-engine-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+description = "Platform-independent real-time DSP primitives for Focus Voice Studio T_Engine"
+license = "MIT"
+
+[lib]
+name = "t_engine_core"
+path = "src/lib.rs"
+
+[features]
+default = []
