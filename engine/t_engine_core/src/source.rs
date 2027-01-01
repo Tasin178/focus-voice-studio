@@ -180,8 +180,7 @@ pub fn render_source(spec: &SourceSpec, config: EngineConfig) -> Result<Rendered
         SourceSpec::LowPassNoise { cutoff_hz, seed } => {
             validate_frequency(*cutoff_hz, rate)?;
             let alpha = 1.0 - (-TAU * cutoff_hz.min(rate as f32 * 0.45) / rate as f32).exp();
-            let mut state = 0_u64;
-            state = *seed;
+            let mut state = *seed;
             let mut filter_state = 0.0_f32;
             for sample in &mut samples {
                 filter_state += alpha * (random_unit(&mut state) * 2.0 - 1.0 - filter_state);

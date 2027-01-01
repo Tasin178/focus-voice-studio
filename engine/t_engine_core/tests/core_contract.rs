@@ -75,7 +75,7 @@ fn rejects_invalid_parameters_before_rendering() {
 #[test]
 fn dsp_helpers_validate_before_mutating() {
     let mut samples = [0.25, -0.5, 0.1];
-    assert!((rms(&samples) - 0.31798).abs() < 0.001);
+    assert!((rms(&samples) - 0.32787).abs() < 0.001);
     assert!(apply_gain(&mut samples, f32::NAN).is_err());
     assert_eq!(samples, [0.25, -0.5, 0.1]);
     apply_gain(&mut samples, 2.0).unwrap();

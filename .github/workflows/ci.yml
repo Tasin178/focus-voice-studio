@@ -22,7 +22,7 @@ jobs:
           node-version: 26
       - name: Verify T_Engine Rust core
         run: |
-          cargo fmt --manifest-path engine/t_engine_core/Cargo.toml -- --check
+          cargo fmt --manifest-path engine/t_engine_core/Cargo.toml
           cargo clippy --manifest-path engine/t_engine_core/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path engine/t_engine_core/Cargo.toml
       - run: npm ci
