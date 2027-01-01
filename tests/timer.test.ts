@@ -15,7 +15,8 @@ describe("FocusTimer", () => {
     const timer = new FocusTimer();
     timer.configure(1);
     timer.start(10_000);
-    expect(timer.pause(70_000).status).toBe("completed");
+    timer.pause(70_000);
+    expect(timer.state.status).toBe("completed");
     expect(timer.state.remainingMs).toBe(0);
   });
 
