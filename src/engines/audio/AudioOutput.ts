@@ -19,6 +19,22 @@ export interface AutomationPoint {
   curve?: AutomationCurve;
 }
 
+export interface AutomationLanePoint {
+  /** Position in seconds or beats, according to the containing lane timebase. */
+  position: number;
+  value: number;
+  curve?: AutomationCurve;
+}
+
+export interface AutomationLane {
+  points: readonly AutomationLanePoint[];
+  timebase: "seconds" | "beats";
+  /** Required for beat-based lanes. */
+  tempoBpm?: number;
+  /** Finite repetition count. Infinite scheduling is intentionally unsupported. */
+  loopCount?: number;
+}
+
 export type LayerEffect =
   | { id: string; type: "delay"; timeSeconds: number; feedback: number; mix: number; enabled?: boolean }
   | { id: string; type: "chorus"; rateHz: number; depth: number; delayMs: number; enabled?: boolean }
@@ -72,6 +88,8 @@ export interface AudioOutput {
   clearLayerEffects?(id: AudioLayerId): void;
   scheduleLayerGain?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
   scheduleLayerPan?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
+  scheduleLayerGainLane?(id: AudioLayerId, lane: AutomationLane): void;
+  scheduleLayerPanLane?(id: AudioLayerId, lane: AutomationLane): void;
   cancelLayerAutomation?(id: AudioLayerId): void;
   stopLayer(id: AudioLayerId, fadeOutSeconds?: number): void;
   stopAll(fadeOutSeconds?: number): void;
