@@ -123,6 +123,17 @@ describe("T_Engine advanced reusable runtime", () => {
     await engine.dispose();
   });
 
+  it("applies saved per-layer settings when a layer is started later", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    engine.setLayerGain("ambient.rain", 0.42);
+    engine.setLayerPan("ambient.rain", -0.35);
+    await engine.playSamples("ambient.rain", new Float32Array(32).fill(0.1), 8000);
+    expect(output.startLayer).toHaveBeenCalledWith("ambient.rain", expect.any(Float32Array), 8000, {
+      gain: 0.42, pan: -0.35, fadeInSeconds: 0.8, loop: true
+    });
+  });
+
   it("rejects empty IDs and non-finite PCM", async () => {
     const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
     await expect(engine.playSamples(" ", new Float32Array([0.1]), 8000)).rejects.toThrow("layer ID");
