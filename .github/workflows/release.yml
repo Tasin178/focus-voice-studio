@@ -134,7 +134,7 @@ jobs:
       - standalone
       - android
       - windows
-    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/alpha/'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -168,22 +168,8 @@ jobs:
         with:
           name: release-windows
           path: release-assets
-      - name: Verify the release contains exactly three project assets
-        shell: bash
-        run: |
-          test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 3
-          test "$(find release-assets -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1
-          test "$(find release-assets -maxdepth 1 -type f -name '*.exe' | wc -l)" -eq 1
-          test "$(find release-assets -maxdepth 1 -type f -name '*.html' | wc -l)" -eq 1
-          test -s release-assets/focus-voice-studio.apk
-          test -s release-assets/focus-voice-studio.exe
-          test -s release-assets/focus-voice-studio.html
-      - name: Verify release HTML has no remote dependencies
-        run: |
-          if grep -Eiq '(src|href)=["']https?://' release-assets/focus-voice-studio.html; then
-            echo "Standalone HTML references a remote asset."
-            exit 1
-          fi
+      - name: Verify the exact three-file release contract
+        run: node scripts/verify-release-assets.mjs release-assets
       - name: Generate SHA-256 checksum manifest
         working-directory: release-assets
         run: sha256sum focus-voice-studio.apk focus-voice-studio.exe focus-voice-studio.html > SHA256SUMS.txt
