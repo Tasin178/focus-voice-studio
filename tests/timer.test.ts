@@ -11,6 +11,17 @@ describe("FocusTimer", () => {
     timer.start(50_000);
     expect(timer.tick(95_000).status).toBe("completed");
   });
+  it("returns remaining time from the supplied tick clock", () => {
+    const timer = new FocusTimer();
+    timer.configure(1);
+    timer.start(10_000);
+
+    const snapshot = timer.tick(25_000);
+
+    expect(snapshot.status).toBe("running");
+    expect(snapshot.remainingMs).toBe(45_000);
+    expect(snapshot.deadlineMs).toBe(70_000);
+  });
   it("marks the session complete when pause races with the deadline", () => {
     const timer = new FocusTimer();
     timer.configure(1);

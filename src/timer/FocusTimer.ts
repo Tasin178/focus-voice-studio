@@ -11,7 +11,7 @@ export class FocusTimer {
   private snapshot: TimerSnapshot = { status: "idle", durationMs: 25 * 60_000, remainingMs: 25 * 60_000, deadlineMs: null };
 
   get state(): TimerSnapshot {
-    return { ...this.snapshot, remainingMs: this.remaining() };
+    return this.snapshotAt(Date.now());
   }
 
   configure(minutes: number): void {
@@ -42,18 +42,20 @@ export class FocusTimer {
     this.snapshot = { status: "idle", durationMs: this.snapshot.durationMs, remainingMs: this.snapshot.durationMs, deadlineMs: null };
   }
 
-  private remaining(): number {
-    if (this.snapshot.status === "running" && this.snapshot.deadlineMs !== null) {
-      return Math.max(0, this.snapshot.deadlineMs - Date.now());
-    }
-    return this.snapshot.remainingMs;
-  }
-
   tick(now = Date.now()): TimerSnapshot {
     if (!Number.isFinite(now)) throw new RangeError("Timer timestamp must be finite.");
     if (this.snapshot.status === "running" && this.snapshot.deadlineMs !== null && now >= this.snapshot.deadlineMs) {
       this.snapshot = { ...this.snapshot, status: "completed", remainingMs: 0, deadlineMs: null };
     }
-    return this.state;
+    // Return a snapshot evaluated against the caller's clock. This keeps injected
+    // clocks deterministic and avoids mixing test/platform time with Date.now().
+    return this.snapshotAt(now);
+  }
+
+  private snapshotAt(now: number): TimerSnapshot {
+    const remainingMs = this.snapshot.status === "running" && this.snapshot.deadlineMs !== null
+      ? Math.max(0, this.snapshot.deadlineMs - now)
+      : this.snapshot.remainingMs;
+    return { ...this.snapshot, remainingMs };
   }
 }
