@@ -30,7 +30,6 @@ jobs:
           node-version: 26
       - name: Install dependencies
         run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci
       - name: Run shared checks
         run: |
@@ -74,7 +73,6 @@ jobs:
           ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
       - name: Install dependencies
         run: |
-          npm install --package-lock-only --ignore-scripts
           npm ci
       - name: Build web assets
         run: npm run build
