@@ -356,7 +356,7 @@ export class WebAudioOutput implements AudioOutput {
         expanded.push({
           timeSeconds: (point.position + loop * periodUnits) * secondsPerUnit,
           value: point.value,
-          curve: point.curve
+          curve: loop > 0 && index === 0 ? "step" : point.curve
         });
       }
     }
