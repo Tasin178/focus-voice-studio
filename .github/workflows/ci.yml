@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, testing]
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: focus-voice-studio-ci-${{ github.ref }}
@@ -18,6 +18,16 @@ jobs:
         with:
           node-version: 26
       - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit generated lockfile on testing
+        if: github.event_name == 'push' && github.ref == 'refs/heads/testing'
+        run: |
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build: add reproducible dependency lockfile [package-check]"
+            git push origin HEAD:testing
+          fi
       - run: npm ci
       - run: npm run typecheck
       - run: node --check scripts/set-android-version.mjs
