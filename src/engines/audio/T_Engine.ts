@@ -361,6 +361,7 @@ export class T_Engine {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new TypeError("Preset must be a JSON object.");
     }
+    this.validatePreset(parsed as TEnginePreset, true);
     this.applyPreset(parsed as TEnginePreset);
   }
 
@@ -379,12 +380,12 @@ export class T_Engine {
     }
   }
 
-  private validatePreset(preset: TEnginePreset): void {
+  private validatePreset(preset: TEnginePreset, strict = false): void {
     if (preset.version !== undefined && preset.version !== 1) throw new RangeError("Unsupported preset version.");
     if (preset.name !== undefined && (typeof preset.name !== "string" || preset.name.length > 80)) throw new RangeError("Preset name must be at most 80 characters.");
     if (preset.muted !== undefined && typeof preset.muted !== "boolean") throw new TypeError("Preset muted flag must be boolean.");
     const finiteRange = (value: number | undefined, label: string, min: number, max: number) => {
-      if (value !== undefined && (!Number.isFinite(value) || value < min || value > max)) throw new RangeError("Invalid preset " + label + ".");
+      if (value !== undefined && (!Number.isFinite(value) || (strict && (value < min || value > max)))) throw new RangeError("Invalid preset " + label + ".");
     };
     finiteRange(preset.masterGain, "master gain", 0, this.maxMasterGain);
     finiteRange(preset.spectralTiltDbPerOctave, "spectral tilt", -6, 6);
