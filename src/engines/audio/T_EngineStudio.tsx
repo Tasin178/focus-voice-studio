@@ -13,6 +13,7 @@ export function T_EngineStudio() {
   const [snapshot, setSnapshot] = useState<AudioEngineSnapshot>(engine.snapshot);
   const [diagnostics, setDiagnostics] = useState<AudioOutputDiagnostics>(engine.diagnostics);
   const [master, setMaster] = useState(22);
+  const [tilt, setTilt] = useState(0);
   const [low, setLow] = useState(0);
   const [mid, setMid] = useState(0);
   const [high, setHigh] = useState(0);
@@ -41,10 +42,7 @@ export function T_EngineStudio() {
   const toggle = async (color: NoiseColor) => {
     setError("");
     setSelectedLayer(color);
-    if (snapshot.activeLayers.includes(color)) {
-      engine.stop(color);
-      return;
-    }
+    if (snapshot.activeLayers.includes(color)) { engine.stop(color); return; }
     try {
       await engine.playNoise(color, { fadeInSeconds: fade / 1000 });
       engine.setLayerGain(color, layerGain / 100, ramp / 1000);
@@ -61,9 +59,7 @@ export function T_EngineStudio() {
       bright: { lowGainDb: -2, midGainDb: 1, highGainDb: 4 },
       dark: { lowGainDb: 2, midGainDb: -1, highGainDb: -5 }
     }[preset];
-    setLow(settings.lowGainDb);
-    setMid(settings.midGainDb);
-    setHigh(settings.highGainDb);
+    setLow(settings.lowGainDb); setMid(settings.midGainDb); setHigh(settings.highGainDb);
     engine.applyPreset({ equalizer: settings });
   };
 
@@ -72,13 +68,11 @@ export function T_EngineStudio() {
       <div><span className="te-mark">T</span><div><h1>T_Engine</h1><p>Advanced audio runtime · standalone studio</p></div></div>
       <span className="te-status">{snapshot.status.toUpperCase()}</span>
     </header>
-
     <section className="te-intro">
       <span>ENGINE CONTROL ROOM</span>
       <h2>Shape every layer.<br/><em>Own the whole mix.</em></h2>
       <p>Independent layer playback, automation, stereo positioning, master processing and runtime diagnostics.</p>
     </section>
-
     <section className="te-panel">
       <div className="te-section-title"><div><small>01 / SOURCE LAYERS</small><h2>Sound bank</h2></div><button onClick={() => engine.stopAll()}>Stop all layers</button></div>
       <div className="te-sources">
@@ -126,6 +120,12 @@ export function T_EngineStudio() {
           const value = Number(event.target.value); setMaster(value); engine.setMasterGain(value / 100);
         }} />
       </label>
+      <label className="te-wide-control te-tilt-control">Spectral tilt <output>{tilt > 0 ? "+" : ""}{tilt.toFixed(1)} dB/oct</output>
+        <input type="range" min="-6" max="6" step="0.1" value={tilt} onChange={event => {
+          const value = Number(event.target.value); setTilt(value); engine.setSpectralTilt(value, 0.12);
+        }} />
+        <small>Negative = darker; positive = brighter. Pivoted around 1 kHz, with broad shelves at 250 Hz and 4 kHz.</small>
+      </label>
       <div className="te-presets">{(["flat", "warm", "bright", "dark"] as const).map(preset =>
         <button key={preset} onClick={() => selectPreset(preset)}>{preset}</button>)}</div>
       <div className="te-eq-grid">
@@ -163,7 +163,6 @@ export function T_EngineStudio() {
       </div>
       <p className="te-disclaimer">Dynamics compression is not a calibrated SPL limiter or a guarantee of safe listening volume.</p>
     </section>
-
     <section className="te-panel te-diagnostics">
       <div className="te-section-title"><div><small>04 / RUNTIME</small><h2>Diagnostics</h2></div><span className="te-chip">LIVE</span></div>
       <div className="te-stats">
