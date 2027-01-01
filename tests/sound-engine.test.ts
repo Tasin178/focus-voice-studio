@@ -10,7 +10,7 @@ function createOutput(): AudioOutput & {
   muted: boolean;
   pan: number;
   equalizer: { lowGainDb: number; midGainDb: number; highGainDb: number };
-  compressor: { threshold: number; knee: number; ratio: number; attack: number; release: number };
+  compressor: { threshold: number; knee: number; ratio: number; attack: number; release: number };\n  filter: { type: string; frequencyHz: number; resonanceQ: number };
   endedHandler: ((id: string) => void) | null;
 } {
   const output = {
@@ -20,11 +20,11 @@ function createOutput(): AudioOutput & {
     muted: false,
     pan: 0,
     equalizer: { lowGainDb: 0, midGainDb: 0, highGainDb: 0 },
-    compressor: { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 },
+    compressor: { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 },\n    filter: { type: "allpass", frequencyHz: 20_000, resonanceQ: 0.707 },
     endedHandler: null as ((id: string) => void) | null,
     startLayer: vi.fn(async (id: string) => { output.started.push(id); }),
     setLayerGain: vi.fn(),
-    setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
+    setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),\n    setLayerFilter: vi.fn((_id: string, value: typeof output.filter) => { output.filter = value; }),
     stopLayer: vi.fn((id: string) => { output.stopped.push(id); }),
     stopAll: vi.fn(),
     setMasterGain: vi.fn((value: number) => { output.master = value; }),
@@ -132,6 +132,22 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(output.startLayer).toHaveBeenCalledWith("ambient.rain", expect.any(Float32Array), 8000, {
       gain: 0.42, pan: -0.35, fadeInSeconds: 0.8, loop: true
     });
+  });
+
+  it("stores and applies per-layer filter settings before playback", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    const settings = { type: "lowpass" as const, frequencyHz: 1800, resonanceQ: 2.4 };
+    engine.setLayerFilter("ambient.rain", settings);
+    await engine.playSamples("ambient.rain", new Float32Array(32).fill(0.1), 8000);
+    expect(output.setLayerFilter).toHaveBeenCalledWith("ambient.rain", settings, 0);
+    expect(output.filter).toEqual(settings);
+  });
+
+  it("rejects invalid per-layer filter parameters", () => {
+    const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
+    expect(() => engine.setLayerFilter("x", { type: "lowpass", frequencyHz: Number.NaN, resonanceQ: 1 })).toThrow(RangeError);
+    expect(() => engine.setLayerFilter("x", { type: "lowpass", frequencyHz: 2000, resonanceQ: 25 })).toThrow(RangeError);
   });
 
   it("rejects empty IDs and non-finite PCM", async () => {
