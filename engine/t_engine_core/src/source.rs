@@ -32,6 +32,8 @@ pub enum SourceSpec {
     LowPassNoise { cutoff_hz: f32, seed: u64 },
     Oscillator { frequency_hz: f32, waveform: Waveform, phase_radians: f32 },
     MultiTone { frequencies_hz: Vec<f32>, waveform: Waveform },
+    /// A stack of consecutive integer partials above a fundamental frequency.
+    HarmonicStack { fundamental_hz: f32, partials: usize, waveform: Waveform },
     FrequencySweep { start_hz: f32, end_hz: f32 },
     AmplitudeModulated { carrier_hz: f32, modulation_hz: f32, depth: f32 },
     PulseTrain { frequency_hz: f32, pulse_width: f32 },
@@ -206,6 +208,25 @@ pub fn render_source(spec: &SourceSpec, config: EngineConfig) -> Result<Rendered
             for (index, sample) in samples.iter_mut().enumerate() {
                 let time = index as f32 / rate as f32;
                 *sample = frequencies_hz.iter().map(|frequency| {
+                    waveform(TAU * frequency * time, *shape, rate, *frequency)
+                }).sum::<f32>() * scale;
+            }
+        }
+        SourceSpec::HarmonicStack { fundamental_hz, partials, waveform: shape } => {
+            validate_frequency(*fundamental_hz, rate)?;
+            if *partials == 0 || *partials > MAX_FREQUENCIES {
+                return Err("harmonic stack requires between 1 and 32 partials");
+            }
+            let frequencies: Vec<f32> = (1..=*partials)
+                .map(|partial| *fundamental_hz * partial as f32)
+                .collect();
+            for frequency in &frequencies {
+                validate_frequency(*frequency, rate)?;
+            }
+            let scale = amplitude / frequencies.len() as f32;
+            for (index, sample) in samples.iter_mut().enumerate() {
+                let time = index as f32 / rate as f32;
+                *sample = frequencies.iter().map(|frequency| {
                     waveform(TAU * frequency * time, *shape, rate, *frequency)
                 }).sum::<f32>() * scale;
             }

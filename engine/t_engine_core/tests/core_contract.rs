@@ -32,6 +32,12 @@ fn oscillator_and_multi_tone_render_finite_pcm() {
         assert_eq!(rendered.samples.len(), 4_800);
         assert!(rendered.samples.iter().all(|sample| sample.is_finite()));
     }
+    let harmonic_stack = render_source(&SourceSpec::HarmonicStack {
+        fundamental_hz: 110.0, partials: 5, waveform: Waveform::Sine,
+    }, config()).unwrap();
+    assert_eq!(harmonic_stack.samples.len(), 4_800);
+    assert!(peak(&harmonic_stack.samples) <= 0.2);
+
     let mix = render_source(&SourceSpec::MultiTone {
         frequencies_hz: vec![220.0, 440.0, 660.0], waveform: Waveform::Sine,
     }, config()).unwrap();
@@ -70,6 +76,10 @@ fn rejects_invalid_parameters_before_rendering() {
         carrier_hz: 440.0, modulation_hz: 4.0, depth: 1.1,
     };
     assert!(render_source(&invalid_depth, config()).is_err());
+    let invalid_stack = SourceSpec::HarmonicStack {
+        fundamental_hz: 1_000.0, partials: 32, waveform: Waveform::Sine,
+    };
+    assert!(render_source(&invalid_stack, config()).is_err());
 }
 
 #[test]
