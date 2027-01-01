@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { T_Engine, type TEnginePreset } from "./T_Engine";
 import { WebAudioOutput } from "./WebAudioOutput";
 import { TonalSourcePanel } from "./TonalSourcePanel";
+import { AudioFileSourcePanel } from "./AudioFileSourcePanel";
 import type { AudioEngineSnapshot, AudioOutputDiagnostics, LayerEffect, LayerFilterType } from "./AudioOutput";
 import type { NoiseColor } from "../../audio/noise";
 import "./T_EngineStudio.css";
@@ -275,6 +276,7 @@ export function T_EngineStudio() {
       </div>
     </section>
     <TonalSourcePanel engine={engine} />
+    <AudioFileSourcePanel engine={engine} />
 
     <section className="te-panel">
       <div className="te-section-title"><div><small>01C / PER-LAYER PROCESSING</small><h2>Filter designer</h2></div><span className="te-chip">LIVE DSP</span></div>
