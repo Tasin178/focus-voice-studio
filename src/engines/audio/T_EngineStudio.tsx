@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { T_Engine, type TEnginePreset } from "./T_Engine";
 import { WebAudioOutput } from "./WebAudioOutput";
-import { WasmAudioWorkletAdapter } from "./WasmAudioWorkletAdapter";
+import { WasmAudioWorkletAdapter, type TEngineGraphSpec } from "./WasmAudioWorkletAdapter";
 import { TonalSourcePanel } from "./TonalSourcePanel";
 import { AudioFileSourcePanel } from "./AudioFileSourcePanel";
 import type { AudioEngineSnapshot, AudioOutputDiagnostics, LayerEffect, LayerFilterType } from "./AudioOutput";
@@ -63,7 +63,7 @@ export function T_EngineStudio() {
       return;
     }
     try {
-      const graph = {
+      const graph: TEngineGraphSpec = {
         layers: [
           { id: 101, busId: 1, gain: 0.65, pan: -0.55, processors: [{ kind: "gain", gain: 0.8 }] },
           { id: 202, busId: 2, gain: 0.65, pan: 0.55, processors: [{ kind: "gain", gain: 0.8 }] },
