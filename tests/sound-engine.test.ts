@@ -29,6 +29,8 @@ function createOutput(): AudioOutput & {
     setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
     setLayerFilter: vi.fn((_id: string, value: typeof output.filter) => { output.filter = value; }),
     clearLayerFilter: vi.fn(),
+    setLayerEffects: vi.fn(),
+    clearLayerEffects: vi.fn(),
     scheduleLayerGain: vi.fn(),
     scheduleLayerPan: vi.fn(),
     cancelLayerAutomation: vi.fn(),
@@ -139,6 +141,24 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(output.startLayer).toHaveBeenCalledWith("ambient.rain", expect.any(Float32Array), 8000, {
       gain: 0.42, pan: -0.35, fadeInSeconds: 0.8, loop: true
     });
+  });
+
+  it("stores real per-layer effect chains and includes them in scene exports", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    const effects = [
+      { id: "delay", type: "delay" as const, timeSeconds: 0.32, feedback: 0.4, mix: 0.3 },
+      { id: "chorus", type: "chorus" as const, rateHz: 0.8, depth: 0.006, delayMs: 16 },
+      { id: "sat", type: "saturation" as const, amount: 0.25 }
+    ];
+    engine.setLayerEffects("synth.pad", effects);
+    await engine.playSamples("synth.pad", new Float32Array(64).fill(0.1), 8000);
+    expect(output.setLayerEffects).toHaveBeenLastCalledWith("synth.pad", effects);
+    const exported = JSON.parse(engine.exportPreset()) as { layers: Record<string, { effects?: unknown[] }> };
+    expect(exported.layers["synth.pad"].effects).toEqual(effects);
+    expect(() => engine.setLayerEffects("bad", [
+      { id: "delay", type: "delay", timeSeconds: 4, feedback: 0.2, mix: 0.5 }
+    ])).toThrow(RangeError);
   });
 
   it("manages layers with mute, solo, duplicate, rename, reorder and removal", async () => {
