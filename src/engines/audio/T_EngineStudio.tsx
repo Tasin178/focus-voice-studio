@@ -27,6 +27,9 @@ export function T_EngineStudio() {
   const [filterType, setFilterType] = useState<LayerFilterType>("lowpass");
   const [cutoff, setCutoff] = useState(4_000);
   const [resonance, setResonance] = useState(0.707);
+  const [automationEndGain, setAutomationEndGain] = useState(65);
+  const [automationEndPan, setAutomationEndPan] = useState(60);
+  const [automationDuration, setAutomationDuration] = useState(8);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -52,6 +55,22 @@ export function T_EngineStudio() {
       engine.setLayerPan(color, pan / 100, ramp / 1000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Audio could not start.");
+    }
+  };
+
+  const runAutomation = () => {
+    try {
+      engine.scheduleLayerGain(selectedLayer, [
+        { timeSeconds: 0, value: layerGain / 100 },
+        { timeSeconds: automationDuration, value: automationEndGain / 100, curve: "linear" }
+      ]);
+      engine.scheduleLayerPan(selectedLayer, [
+        { timeSeconds: 0, value: pan / 100 },
+        { timeSeconds: automationDuration, value: automationEndPan / 100, curve: "linear" }
+      ]);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Automation could not be scheduled.");
     }
   };
 
@@ -237,6 +256,33 @@ export function T_EngineStudio() {
         </label>
       </div>
       <p className="te-disclaimer">Dynamics compression is not a calibrated SPL limiter or a guarantee of safe listening volume.</p>
+    </section>
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>04A / AUDIO-CLOCK AUTOMATION</small><h2>Motion lanes</h2></div><span className="te-chip">SCHEDULED DSP</span></div>
+      <p className="te-generator-note">Schedule gain and stereo movement against the Web Audio clock. These ramps run independently of React render timing and can be cancelled while the layer is active.</p>
+      <div className="te-control-grid">
+        <label>Target layer
+          <select value={selectedLayer} onChange={event => setSelectedLayer(event.target.value)}>
+            {COLORS.map(color => <option value={color} key={color}>{color} noise</option>)}
+            <option value="user-tone">User tone</option>
+            {selectedLayer !== "white" && selectedLayer !== "pink" && selectedLayer !== "brown" && selectedLayer !== "user-tone" &&
+              <option value={selectedLayer}>{selectedLayer}</option>}
+          </select>
+        </label>
+        <label>End gain <output>{automationEndGain}%</output>
+          <input type="range" min="0" max="100" value={automationEndGain} onChange={event => setAutomationEndGain(Number(event.target.value))} />
+        </label>
+        <label>End pan <output>{automationEndPan < 0 ? "L " + Math.abs(automationEndPan) + "%" : automationEndPan > 0 ? "R " + automationEndPan + "%" : "Center"}</output>
+          <input type="range" min="-100" max="100" value={automationEndPan} onChange={event => setAutomationEndPan(Number(event.target.value))} />
+        </label>
+        <label>Lane duration <output>{automationDuration} seconds</output>
+          <input type="range" min="1" max="30" value={automationDuration} onChange={event => setAutomationDuration(Number(event.target.value))} />
+        </label>
+      </div>
+      <div className="te-presets">
+        <button type="button" onClick={runAutomation}>Schedule gain + pan lanes</button>
+        <button type="button" onClick={() => engine.cancelLayerAutomation(selectedLayer)}>Cancel scheduled lanes</button>
+      </div>
     </section>
     <section className="te-panel">
       <div className="te-section-title"><div><small>04 / SCENE PORTABILITY</small><h2>Save your sound</h2></div><span className="te-chip">JSON · V1</span></div>
