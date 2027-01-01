@@ -6,6 +6,7 @@ import type {
   AudioEqualizerSettings,
   AudioLayerId,
   AudioOutput,
+  AutomationPoint,
   LayerFilterSettings,
   LayerStartOptions,
   TEngineEvent
@@ -265,6 +266,43 @@ export class T_Engine {
     if (this.active.has(id)) this.active.set(id, state);
     this.output.setLayerPan?.(id, value, rampSeconds);
     this.emit({ type: "settings-changed" });
+  }
+
+  scheduleLayerGain(id: AudioLayerId, points: readonly AutomationPoint[]): void {
+    this.assertAlive();
+    if (!this.active.has(id)) throw new Error("Gain automation requires an active layer.");
+    this.validateAutomationPoints(points, 0, 1);
+    if (!this.output.scheduleLayerGain) throw new Error("The current audio output does not support scheduled gain automation.");
+    this.output.scheduleLayerGain(id, points);
+  }
+
+  scheduleLayerPan(id: AudioLayerId, points: readonly AutomationPoint[]): void {
+    this.assertAlive();
+    if (!this.active.has(id)) throw new Error("Pan automation requires an active layer.");
+    this.validateAutomationPoints(points, -1, 1);
+    if (!this.output.scheduleLayerPan) throw new Error("The current audio output does not support scheduled pan automation.");
+    this.output.scheduleLayerPan(id, points);
+  }
+
+  cancelLayerAutomation(id: AudioLayerId): void {
+    this.assertAlive();
+    this.output.cancelLayerAutomation?.(id);
+  }
+
+  private validateAutomationPoints(points: readonly AutomationPoint[], min: number, max: number): void {
+    if (!Array.isArray(points) || points.length < 1 || points.length > 256) {
+      throw new RangeError("Automation requires between 1 and 256 points.");
+    }
+    let previousTime = -1;
+    for (const point of points) {
+      if (!Number.isFinite(point.timeSeconds) || point.timeSeconds < 0 ||
+          point.timeSeconds > 3600 || point.timeSeconds <= previousTime ||
+          !Number.isFinite(point.value) || point.value < min || point.value > max ||
+          !["step", "linear", "exponential", undefined].includes(point.curve)) {
+        throw new RangeError("Invalid automation point.");
+      }
+      previousTime = point.timeSeconds;
+    }
   }
 
   /** Configure a per-layer filter, including before the layer is started. */
