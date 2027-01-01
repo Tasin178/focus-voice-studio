@@ -31,7 +31,7 @@ function createFakeAudioContext(): { context: AudioContext; counts: Record<strin
     createDynamicsCompressor: () => { count("compressor"); return node({ threshold: parameter(), knee: parameter(), ratio: parameter(), attack: parameter(), release: parameter() }); },
     createAnalyser: () => { count("analyser"); return node({ fftSize: 2048, frequencyBinCount: 1024, smoothingTimeConstant: 0.7, getFloatTimeDomainData: (data: Float32Array) => data.fill(0), getFloatFrequencyData: (data: Float32Array) => data.fill(-90) }); },
     createStereoPanner: () => { count("panner"); return node({ pan: parameter() }); },
-    createBufferSource: () => { count("source"); const source = node({ buffer: null, loop: false, onended: null as (() => void) | null, start: () => {}, stop: () => {} }) as { onended: (() => void) | null; stop: () => void }; source.stop = () => source.onended?.(); return source; },
+    createBufferSource: () => { count("source"); const source = node({ buffer: null, loop: false, onended: null as (() => void) | null, start: () => {}, stop: () => {} }) as unknown as { onended: (() => void) | null; stop: () => void }; source.stop = () => source.onended?.(); return source; },
     createBuffer: (_channels: number, length: number) => { count("buffer"); return { copyToChannel: () => {}, getChannelData: () => new Float32Array(length) }; },
     createDelay: () => { count("delay"); return node({ delayTime: parameter() }); },
     createWaveShaper: () => { count("waveshaper"); return node({ curve: null, oversample: "none" }); },
