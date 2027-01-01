@@ -105,6 +105,9 @@ impl GraphSpec {
             || self.sends.len() > MAX_SENDS {
             return Err(GraphValidationError("graph exceeds layer, bus or send limits"));
         }
+        if self.buses.iter().filter(|bus| bus.parent_bus.is_none()).count() != 1 {
+            return Err(GraphValidationError("graph must have exactly one output bus"));
+        }
         for (i, bus) in self.buses.iter().enumerate() {
             if self.buses[..i].iter().any(|other| other.id == bus.id) {
                 return Err(GraphValidationError("bus IDs must be unique"));
@@ -234,7 +237,7 @@ pub struct AutomationEvent {
 
 impl AutomationEvent {
     pub fn validate(&self) -> Result<(), GraphValidationError> {
-        if self.end_frame < self.start_frame || !self.start_value.is_finite() || !self.end_value.is_finite() {
+        if self.end_frame <= self.start_frame || !self.start_value.is_finite() || !self.end_value.is_finite() {
             return Err(GraphValidationError("automation frame range or value is invalid"));
         }
         let bounds = match self.target {
@@ -297,7 +300,10 @@ impl GraphRuntime {
             LayerRuntime { gain: layer.gain, pan: layer.pan, spec: layer, states }
         }).collect();
         let buses = spec.buses.into_iter().map(|bus| {
-            let states = bus.processors.iter().map(|p| ProcessorState::new(p, sample_rate)).collect();
+            let states = bus.processors.iter().flat_map(|processor| [
+                ProcessorState::new(processor, sample_rate),
+                ProcessorState::new(processor, sample_rate),
+            ]).collect();
             BusRuntime { spec: bus, states, buffer: vec![0.0; max_block_frames * 2] }
         }).collect();
         Ok(Self {
@@ -383,8 +389,8 @@ impl GraphRuntime {
                 let offset = frame * 2;
                 for channel in 0..2 {
                     let mut sample = bus.buffer[offset + channel];
-                    for (spec, state) in bus.spec.processors.iter().zip(bus.states.iter_mut()) {
-                        sample = state.process(spec, sample);
+                    for (processor_index, spec) in bus.spec.processors.iter().enumerate() {
+                        sample = bus.states[processor_index * 2 + channel].process(spec, sample);
                     }
                     bus.buffer[offset + channel] = sample;
                 }
@@ -436,6 +442,26 @@ mod tests {
         let mut spec = simple_graph();
         spec.buses[1].parent_bus = Some(10);
         assert!(spec.validate().is_err());
+    }
+
+    #[test]
+    fn graph_rejects_multiple_output_buses() {
+        let mut spec = simple_graph();
+        spec.buses.push(BusSpec { id: 11, parent_bus: None, processors: Vec::new() });
+        assert!(spec.validate().is_err());
+    }
+
+    #[test]
+    fn stereo_bus_filters_keep_channel_state_independent() {
+        let mut spec = simple_graph();
+        spec.layers[0].pan = -1.0;
+        spec.buses[0].processors.push(ProcessorSpec::LowPass { cutoff_hz: 1_000.0 });
+        let mut graph = GraphRuntime::new(spec, 4).unwrap();
+        let input = [1.0_f32, 0.0];
+        let mut output = [0.0_f32; 4];
+        graph.process_block(&[(1, &input)], &mut output, 0).unwrap();
+        assert!(output[0] > 0.0);
+        assert_eq!(output[1], 0.0);
     }
 
     #[test]
