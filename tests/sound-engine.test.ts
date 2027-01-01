@@ -143,6 +143,24 @@ describe("T_Engine advanced reusable runtime", () => {
     });
   });
 
+  it("round-trips per-layer mute and solo state in versioned scenes", () => {
+    const first = new T_Engine(createOutput(), { sampleRate: 8000 });
+    first.setLayerGain("mix.pad", 0.6);
+    first.setLayerMute("mix.pad", true);
+    first.setSoloLayer("mix.pad");
+    const second = new T_Engine(createOutput(), { sampleRate: 8000 });
+    second.importPreset(first.exportPreset("Muted solo scene"));
+    expect(second.mutedLayerIds).toContain("mix.pad");
+    expect(second.soloedLayerId).toBe("mix.pad");
+    expect(() => second.importPreset(JSON.stringify({
+      version: 1,
+      layers: {
+        a: { soloed: true },
+        b: { soloed: true }
+      }
+    }))).toThrow("only one layer");
+  });
+
   it("survives repeated start, stop and remove cycles without retaining stale PCM", async () => {
     const output = createOutput();
     const engine = new T_Engine(output, { sampleRate: 8000, maxLayers: 4, maxRetainedSamples: 4096 });
