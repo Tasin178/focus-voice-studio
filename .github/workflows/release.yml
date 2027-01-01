@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "alpha/**"
+      - "release/**"
     tags:
       - "v*"
   workflow_dispatch:
@@ -133,11 +134,28 @@ jobs:
       - standalone
       - android
       - windows
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - name: Determine release tag
+        id: release_meta
+        shell: bash
+        env:
+          REQUESTED_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/release/* ]]; then
+            tag="${GITHUB_REF#refs/heads/release/}"
+          else
+            tag="${REQUESTED_RELEASE_TAG:-$GITHUB_REF_NAME}"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.-]+)?$ ]] || {
+            echo "Invalid release tag: $tag"
+            exit 1
+          }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: release-standalone
@@ -169,20 +187,11 @@ jobs:
       - name: Generate SHA-256 checksum manifest
         working-directory: release-assets
         run: sha256sum focus-voice-studio.apk focus-voice-studio.exe focus-voice-studio.html > SHA256SUMS.txt
-      - name: Validate release tag
-        shell: bash
-        env:
-          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-        run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+.[0-9]+.[0-9]+([-.][A-Za-z0-9.-]+)?$ ]] || {
-            echo "Invalid release tag: $RELEASE_TAG"
-            exit 1
-          }
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          tag_name: ${{ steps.release_meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Focus Voice Studio ${{ inputs.release_tag || github.ref_name }}
+          name: Focus Voice Studio ${{ steps.release_meta.outputs.tag }}
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
