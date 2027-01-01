@@ -42,8 +42,8 @@ jobs:
           test -s dist/index.html
           cp dist/index.html dist/focus-voice-studio.html
           test -s dist-t-engine/t-engine.html
-          grep -q "data:application/wasm;base64" dist/focus-voice-studio.html
-          grep -q "registerProcessor(\\\"t-engine-wasm\\\"" dist/focus-voice-studio.html
+          grep -q "data:application/wasm;base64" dist-t-engine/t-engine.html
+          grep -q 'registerProcessor("t-engine-wasm"' dist-t-engine/t-engine.html
       - uses: actions/upload-artifact@v4
         with:
           name: focus-voice-studio-alpha-web

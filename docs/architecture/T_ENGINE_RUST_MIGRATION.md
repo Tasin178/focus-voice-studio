@@ -1,6 +1,6 @@
 # T_Engine Rust migration
 
-**Status: In progress — Phase 1 foundation.** This migration is incremental. It does
+**Status: In progress — Rust graph implemented; browser WASM/AudioWorklet proof-of-concept added. Production cutover remains blocked on full graph bindings, parity and runtime validation.** This migration is incremental. It does
 not remove the TypeScript implementation or change the release baseline until the
 Rust implementation has parity evidence and working host adapters.
 
@@ -61,6 +61,10 @@ Focus Voice UI (React / TypeScript)
 - [x] Safe Rust-only deterministic source renderer and DSP primitives.
 - [x] Input validation and an 8-million-sample render budget.
 - [x] Contract tests for determinism, finite bounded samples, invalid input and DSP helpers.
-- [ ] CI format, clippy and test checks (added with this commit; awaiting Actions result).
+- [x] CI formatting, Clippy and Rust core tests.
+- [x] Validated Rust graph baseline with routing, inserts, sends and automation tests.
+- [x] WASM adapter compiles in CI; T_Engine standalone bundle includes inline WASM and AudioWorklet source.
 - [ ] Cross-language golden-vector parity with TypeScript.
-- [ ] WASM and native audio adapters.
+- [ ] Expand WASM FFI to configure all layers, buses, sends, processors and automation; run browser AudioWorklet integration tests.
+- [ ] Prove offline standalone operation in an actual browser with network disabled.
+- [ ] Native audio adapters.
