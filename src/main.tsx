@@ -59,6 +59,8 @@ function App() {
         setActive(current => current.filter(item => item !== color));
       } else {
         await engine.play(color);
+        engine.setLayerGain(color, layerMix[color].gain / 100);
+        engine.setLayerPan(color, layerMix[color].pan / 100);
         setActive(current => [...current, color]);
       }
     } catch {
