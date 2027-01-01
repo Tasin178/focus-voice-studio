@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn graph_rejects_bus_cycles() {
         let mut spec = simple_graph();
-        spec.buses[0].parent_bus = Some(0);
+        spec.buses[1].parent_bus = Some(10);
         assert!(spec.validate().is_err());
     }
 
