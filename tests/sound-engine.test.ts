@@ -237,6 +237,7 @@ describe("T_Engine advanced reusable runtime", () => {
     first.setLayerGain("rain.custom", 0.6);
     first.setLayerPan("rain.custom", -0.25);
     first.setLayerFilter("rain.custom", { type: "lowpass", frequencyHz: 2400, resonanceQ: 1.4 });
+    first.setLayerEffects("rain.custom", [{ id: "reverb", type: "reverb", decaySeconds: 2, mix: 0.2 }]);
     const serialized = first.exportPreset("Night rain");
 
     const secondOutput = createOutput();
@@ -248,7 +249,8 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(restored.spectralTiltDbPerOctave).toBe(1.5);
     expect(restored.layers?.["rain.custom"]).toEqual({
       gain: 0.6, pan: -0.25,
-      filter: { type: "lowpass", frequencyHz: 2400, resonanceQ: 1.4 }
+      filter: { type: "lowpass", frequencyHz: 2400, resonanceQ: 1.4 },
+      effects: [{ id: "reverb", type: "reverb", decaySeconds: 2, mix: 0.2 }]
     });
   });
 
