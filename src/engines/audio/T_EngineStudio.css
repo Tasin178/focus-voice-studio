@@ -57,3 +57,5 @@ button, input, select { font: inherit; }
 
 .te-effect-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:16px}.te-effect-grid label{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:1px solid #293b30;border-radius:10px;background:#111915;color:#b9c9bd;font-size:12px}.te-effect-grid label:has(input[type=checkbox]){flex-direction:row;align-items:center;font-weight:700}.te-effect-grid input[type=range]{width:100%;accent-color:#9dc79e}.te-effect-grid output{color:#d9e8d9;font:11px ui-monospace,monospace}.te-effect-grid input[type=checkbox]{accent-color:#9dc79e}
 @media(max-width:680px){.te-effect-grid{grid-template-columns:1fr}}
+
+.te-file-picker{display:inline-flex;align-items:center;gap:12px;padding:12px 16px;border:1px dashed #76977c;border-radius:10px;color:#d9e8d9;background:#17231b;font-weight:700;cursor:pointer}.te-file-picker input{max-width:220px;color:#aab8ad;font-size:12px}.te-file-picker input::file-selector-button{border:1px solid #46594d;border-radius:7px;padding:7px 10px;color:#e3ece4;background:#222c26;cursor:pointer}
