@@ -428,7 +428,7 @@ mod tests {
         let mut output = [0.0_f32; 8];
         graph.process_block(&[(1, &input)], &mut output, 0).unwrap();
         assert!((output[0] - 0.25 * std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
-        assert!((output[1] - 0.25 * 0.7071067).abs() < 1e-5);
+        assert!((output[1] - 0.25 * std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
     }
 
     #[test]
