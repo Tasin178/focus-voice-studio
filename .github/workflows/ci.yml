@@ -20,6 +20,7 @@ jobs:
       - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - run: npm ci
       - run: npm run typecheck
+      - run: node --check scripts/set-android-version.mjs
       - run: npm test
       - run: npm run build
       - run: npm run build:standalone
