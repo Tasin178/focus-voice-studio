@@ -1,0 +1,13 @@
+[package]
+name = "t_engine_core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Platform-neutral, deterministic DSP primitives for the reusable T_Engine audio engine"
+license = "MIT"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
