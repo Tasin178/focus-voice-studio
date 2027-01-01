@@ -21,6 +21,8 @@ export interface TEngineOptions {
   sampleRate?: number;
   masterGain?: number;
   maxMasterGain?: number;
+  maxLayers?: number;
+  maxRetainedSamples?: number;
   fadeInSeconds?: number;
   fadeOutSeconds?: number;
   generator?: NoiseGenerator;
@@ -66,6 +68,8 @@ function createSeed(): number {
 export class T_Engine {
   private readonly sampleRate: number;
   private readonly maxMasterGain: number;
+  private readonly maxLayers: number;
+  private readonly maxRetainedSamples: number;
   private readonly defaultFadeIn: number;
   private readonly defaultFadeOut: number;
   private readonly generator: NoiseGenerator;
@@ -91,6 +95,8 @@ export class T_Engine {
   constructor(private readonly output: AudioOutput, options: TEngineOptions = {}) {
     this.sampleRate = options.sampleRate ?? 48_000;
     this.maxMasterGain = options.maxMasterGain ?? 0.7;
+    this.maxLayers = options.maxLayers ?? 16;
+    this.maxRetainedSamples = options.maxRetainedSamples ?? 16_000_000;
     this.defaultFadeIn = options.fadeInSeconds ?? 0.8;
     this.defaultFadeOut = options.fadeOutSeconds ?? 0.25;
     this.masterGain = options.masterGain ?? 0.22;
@@ -100,6 +106,8 @@ export class T_Engine {
     if (!Number.isFinite(this.sampleRate) || this.sampleRate < 8_000 || this.sampleRate > 192_000) {
       throw new RangeError("sampleRate must be between 8000 and 192000 Hz.");
     }
+    if (!Number.isInteger(this.maxLayers) || this.maxLayers < 1 || this.maxLayers > 64) throw new RangeError("maxLayers must be an integer in [1, 64].");
+    if (!Number.isInteger(this.maxRetainedSamples) || this.maxRetainedSamples < 1 || this.maxRetainedSamples > 64_000_000) throw new RangeError("maxRetainedSamples must be an integer in [1, 64000000].");
     if (!Number.isFinite(this.maxMasterGain) || this.maxMasterGain <= 0 || this.maxMasterGain > 1) {
       throw new RangeError("maxMasterGain must be in (0, 1].");
     }
@@ -119,6 +127,7 @@ export class T_Engine {
   }
 
   get layerOrder(): readonly AudioLayerId[] { return [...this.active.keys()]; }
+  get retainedSampleCount(): number { return [...this.layerSources.values()].reduce((total, source) => total + source.samples.length, 0); }
   get mutedLayerIds(): readonly AudioLayerId[] { return [...this.mutedLayers]; }
   get soloedLayerId(): AudioLayerId | null { return this.soloedLayer; }
 
@@ -154,6 +163,7 @@ export class T_Engine {
     options: Omit<ProceduralSourceOptions, "sampleRate">
   ): Promise<void> {
     this.assertAlive();
+    this.assertLayerCapacity(id, Math.floor(this.sampleRate * options.durationSeconds));
     const samples = createProceduralSourceSamples({ ...options, sampleRate: this.sampleRate });
     await this.playSamples(id, samples, this.sampleRate, {
       gain: 1,
@@ -190,6 +200,7 @@ export class T_Engine {
       if (!Number.isFinite(samples[index])) throw new RangeError("PCM samples must all be finite.");
     }
     if (this.active.has(id) || this.pending.has(id)) return;
+    this.assertLayerCapacity(id, samples.length);
 
     const saved = this.layerSettings.get(id);
     const savedFilter = this.layerFilters.get(id);
@@ -344,6 +355,7 @@ export class T_Engine {
         this.active.has(targetId) || this.pending.has(targetId)) throw new RangeError("Duplicate layer target must be a new non-empty ID.");
     const source = this.layerSources.get(sourceId);
     if (!source) throw new Error("The source layer has no retained PCM to duplicate.");
+    this.assertLayerCapacity(targetId, source.samples.length);
     const settings = this.layerSettings.get(sourceId);
     const filter = this.layerFilters.get(sourceId);
     const effects = this.layerEffects.get(sourceId);
@@ -392,6 +404,17 @@ export class T_Engine {
     this.active.clear();
     for (const [layerId, settings] of entries) this.active.set(layerId, settings);
     this.emit({ type: "settings-changed" });
+  }
+
+  private assertLayerCapacity(id: AudioLayerId, incomingSamples: number): void {
+    if (!Number.isInteger(incomingSamples) || incomingSamples < 1) throw new RangeError("Layer PCM sample count must be a positive integer.");
+    const replacing = this.layerSources.get(id)?.samples.length ?? 0;
+    if (!this.layerSources.has(id) && this.layerSources.size >= this.maxLayers) {
+      throw new RangeError("The engine layer limit has been reached. Remove an existing layer to free a slot.");
+    }
+    if (this.retainedSampleCount - replacing + incomingSamples > this.maxRetainedSamples) {
+      throw new RangeError("The engine PCM memory budget has been reached. Remove layers or use shorter audio.");
+    }
   }
 
   private isLayerAudible(id: AudioLayerId): boolean {
