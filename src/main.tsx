@@ -96,7 +96,7 @@ function App() {
   return <main className="shell">
     <header className="topbar">
       <a className="brand" href="#" aria-label="Focus Voice Studio home"><span className="brand-mark">◒</span> focus<span>voice</span> studio</a>
-      <div className="header-tools"><span className="version">{APP_VERSION}</span><UpdateControl /></div>
+      <div className="header-tools"><span className="version">{APP_VERSION}</span><a className="engine-link" href="./t-engine.html">T_Engine Lab ↗</a><UpdateControl /></div>
     </header>
 
     <section className="hero">
