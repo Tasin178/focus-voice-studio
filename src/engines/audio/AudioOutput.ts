@@ -37,6 +37,11 @@ export interface AudioOutputDiagnostics {
   currentTime?: number;
   baseLatency?: number;
   outputLatency?: number;
+  /** Linear peak and RMS amplitudes from the live master output, when supported. */
+  peakLevel?: number;
+  rmsLevel?: number;
+  /** 24 logarithmically grouped spectrum magnitudes normalized to [0, 1]. */
+  spectrum?: number[];
   activeLayers: number;
 }
 
