@@ -19,4 +19,12 @@ describe("WebAudioOutput argument validation", () => {
     expect(() => output.stopLayer("missing", -1)).toThrow(RangeError);
     expect(() => output.stopLayer("missing", Number.NaN)).toThrow(RangeError);
   });
+  it("validates automation lanes before scheduling", () => {
+    const output = new WebAudioOutput();
+    expect(() => output.scheduleLayerGain?.("missing", [])).toThrow(RangeError);
+    expect(() => output.scheduleLayerGain?.("missing", [{ timeSeconds: 0, value: 1.2 }])).toThrow(RangeError);
+    expect(() => output.scheduleLayerPan?.("missing", [{ timeSeconds: 2, value: 0.2 }, { timeSeconds: 1, value: -0.2 }])).toThrow(RangeError);
+    expect(() => output.scheduleLayerGain?.("missing", [{ timeSeconds: 0, value: 0.2, curve: "unknown" as never }])).toThrow(RangeError);
+  });
+
 });
