@@ -160,6 +160,8 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(result.missingExternalAssets).toEqual(["field-recording.wav"]);
     expect(restored.snapshot.activeLayers).toContain("procedural.pad");
     expect(restored.snapshot.activeLayers).not.toContain("external.audio");
+    expect(restored.createPreset().layers?.["external.audio"].source).toEqual({ kind: "external-audio", name: "field-recording.wav" });
+    expect(restored.createPreset().layers?.["procedural.pad"].source?.kind).toBe("procedural");
     expect(output.startLayer).toHaveBeenCalledWith("procedural.pad", expect.any(Float32Array), 8000, {
       gain: 1, pan: 0, fadeInSeconds: 0.8, loop: true
     });
