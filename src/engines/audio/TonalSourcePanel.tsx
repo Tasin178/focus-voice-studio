@@ -21,7 +21,6 @@ const SOURCE_OPTIONS: { value: ProceduralSourceType; label: string; family: stri
   { value: "sample-hold", label: "Sample & hold", family: "Random" }
 ];
 
-const RATE = 48_000;
 
 export function TonalSourcePanel({ engine }: { engine: T_Engine }) {
   const [sourceType, setSourceType] = useState<ProceduralSourceType>("sine-oscillator");
