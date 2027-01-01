@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { AudioEngine } from "./audio/AudioEngine";
 import type { NoiseColor } from "./audio/noise";
 import { FocusTimer } from "./timer/FocusTimer";
+import { UpdateControl } from "./features/updates/UpdateControl";
 import "./styles.css";
 
 const descriptions: Record<NoiseColor, string> = {
@@ -66,7 +67,7 @@ function App() {
   return <main className="shell">
     <header className="topbar">
       <a className="brand" href="#" aria-label="Focus Voice Studio home"><span className="brand-mark">◒</span> focus<span>voice</span> studio</a>
-      <span className="version">ALPHA 0.1.0</span>
+      <div className="header-tools"><span className="version">ALPHA 0.1.0</span><UpdateControl /></div>
     </header>
 
     <section className="hero">
