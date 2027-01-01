@@ -155,7 +155,9 @@ export function T_EngineStudio() {
       <div className="te-control-grid">
         <label>Selected layer
           <select value={selectedLayer} onChange={event => setSelectedLayer(event.target.value)}>
-            {COLORS.map(color => <option value={color} key={color}>{color}</option>)}\n            <option value="user-tone">user-tone</option>
+            {COLORS.map(color => <option value={color} key={color}>{color}</option>)}
+            <option value="user-tone">user-tone</option>
+            {snapshot.activeLayers.filter(id => !COLORS.includes(id as NoiseColor) && id !== "user-tone").map(id => <option value={id} key={id}>{id}</option>)}
           </select>
         </label>
         <label>Layer gain <output>{layerGain}%</output>
@@ -181,7 +183,9 @@ export function T_EngineStudio() {
       </div>
     </section>
 
-    <TonalSourcePanel engine={engine} />\n\n    <section className="te-panel">
+    <TonalSourcePanel engine={engine} />
+
+    <section className="te-panel">
       <div className="te-section-title"><div><small>01C / PER-LAYER PROCESSING</small><h2>Filter designer</h2></div><span className="te-chip">LIVE DSP</span></div>
       <p className="te-generator-note">A real Web Audio filter is inserted into the selected layer's signal path. Set it before playback or change it while the layer is running.</p>
       <div className="te-control-grid">
@@ -189,6 +193,7 @@ export function T_EngineStudio() {
           <select value={selectedLayer} onChange={event => setSelectedLayer(event.target.value)}>
             {COLORS.map(color => <option value={color} key={color}>{color} noise</option>)}
             <option value="user-tone">User tone</option>
+            {snapshot.activeLayers.filter(id => !COLORS.includes(id as NoiseColor) && id !== "user-tone").map(id => <option value={id} key={id}>{id}</option>)}
           </select>
         </label>
         <label>Filter type
