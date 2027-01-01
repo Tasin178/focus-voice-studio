@@ -60,6 +60,7 @@ export interface AudioOutput {
   setLayerPan?(id: AudioLayerId, pan: number, rampSeconds?: number): void;
   /** Persist and apply a per-layer filter; settings may be supplied before playback. */
   setLayerFilter?(id: AudioLayerId, settings: LayerFilterSettings, rampSeconds?: number): void;
+  clearLayerFilter?(id: AudioLayerId): void;
   scheduleLayerGain?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
   scheduleLayerPan?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
   cancelLayerAutomation?(id: AudioLayerId): void;
