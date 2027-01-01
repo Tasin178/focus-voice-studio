@@ -33,6 +33,8 @@ function createOutput(): AudioOutput & {
     clearLayerEffects: vi.fn(),
     scheduleLayerGain: vi.fn(),
     scheduleLayerPan: vi.fn(),
+    scheduleLayerGainLane: vi.fn(),
+    scheduleLayerPanLane: vi.fn(),
     cancelLayerAutomation: vi.fn(),
     stopLayer: vi.fn((id: string) => { output.stopped.push(id); }),
     stopAll: vi.fn(),
@@ -283,6 +285,21 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(() => engine.scheduleLayerPan("automation.pad", [{ timeSeconds: 1, value: 2 }])).toThrow(RangeError);
     engine.cancelLayerAutomation("automation.pad");
     expect(output.cancelLayerAutomation).toHaveBeenCalledWith("automation.pad");
+  });
+
+  it("exposes bounded looping and tempo-synced automation lanes", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    await engine.playSamples("automation.tempo", new Float32Array(32).fill(0.1), 8000);
+    const lane = {
+      timebase: "beats" as const,
+      tempoBpm: 96,
+      loopCount: 4,
+      points: [{ position: 0, value: 0.2 }, { position: 4, value: 0.9, curve: "linear" as const }]
+    };
+    engine.scheduleLayerGainLane("automation.tempo", lane);
+    expect(output.scheduleLayerGainLane).toHaveBeenCalledWith("automation.tempo", lane);
+    expect(() => engine.scheduleLayerGainLane("missing", lane)).toThrow("active layer");
   });
 
   it("stores and applies per-layer filter settings before playback", async () => {
