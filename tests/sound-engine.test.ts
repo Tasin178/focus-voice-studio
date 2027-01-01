@@ -143,6 +143,40 @@ describe("T_Engine advanced reusable runtime", () => {
     });
   });
 
+  it("restores procedural source layers and reports external assets in scene imports", async () => {
+    const first = new T_Engine(createOutput(), { sampleRate: 8000 });
+    await first.playProceduralSource("procedural.pad", {
+      type: "sine-oscillator", durationSeconds: 1, frequencyHz: 330,
+      amplitude: 0.12, seed: 77
+    });
+    await first.playSamples("external.audio", new Float32Array(64).fill(0.1), 8000);
+    first.registerExternalSource("external.audio", "field-recording.wav");
+    const serialized = first.exportPreset("Portable scene");
+
+    const output = createOutput();
+    const restored = new T_Engine(output, { sampleRate: 8000 });
+    const result = await restored.importScene(serialized);
+    expect(result.restoredLayers).toEqual(["procedural.pad"]);
+    expect(result.missingExternalAssets).toEqual(["field-recording.wav"]);
+    expect(restored.snapshot.activeLayers).toContain("procedural.pad");
+    expect(restored.snapshot.activeLayers).not.toContain("external.audio");
+    expect(output.startLayer).toHaveBeenCalledWith("procedural.pad", expect.any(Float32Array), 8000, {
+      gain: 1, pan: 0, fadeInSeconds: 0.8, loop: true
+    });
+  });
+
+  it("rejects unsupported procedural source descriptors before changing scene state", async () => {
+    const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
+    const invalid = JSON.stringify({
+      version: 1, masterGain: 0.4,
+      layers: { bad: { source: { kind: "procedural", options: {
+        type: "not-a-source", durationSeconds: 1, frequencyHz: 440
+      } } } }
+    });
+    await expect(engine.importScene(invalid)).rejects.toThrow();
+    expect(engine.snapshot.masterGain).toBe(0.22);
+  });
+
   it("enforces layer-count and retained-PCM memory budgets", async () => {
     const output = createOutput();
     const engine = new T_Engine(output, { sampleRate: 8000, maxLayers: 2, maxRetainedSamples: 64 });
