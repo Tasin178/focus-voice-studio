@@ -1,17 +1,48 @@
 import type { NoiseColor } from "../../audio/noise";
 
+export type AudioLayerId = string;
+
 export interface LayerStartOptions {
   gain?: number;
   fadeInSeconds?: number;
+  pan?: number;
+  loop?: boolean;
+}
+
+export interface AudioEqualizerSettings {
+  lowGainDb: number;
+  midGainDb: number;
+  highGainDb: number;
+}
+
+export interface AudioCompressorSettings {
+  threshold: number;
+  knee: number;
+  ratio: number;
+  attack: number;
+  release: number;
+}
+
+export interface AudioOutputDiagnostics {
+  state: "uninitialized" | "running" | "suspended" | "closed";
+  sampleRate?: number;
+  currentTime?: number;
+  baseLatency?: number;
+  outputLatency?: number;
+  activeLayers: number;
 }
 
 export interface AudioOutput {
-  startLayer(id: NoiseColor, samples: Float32Array, sampleRate: number, options?: LayerStartOptions): Promise<void>;
-  setLayerGain(id: NoiseColor, gain: number, rampSeconds?: number): void;
-  stopLayer(id: NoiseColor, fadeOutSeconds?: number): void;
+  startLayer(id: AudioLayerId, samples: Float32Array, sampleRate: number, options?: LayerStartOptions): Promise<void>;
+  setLayerGain(id: AudioLayerId, gain: number, rampSeconds?: number): void;
+  setLayerPan?(id: AudioLayerId, pan: number, rampSeconds?: number): void;
+  stopLayer(id: AudioLayerId, fadeOutSeconds?: number): void;
   stopAll(fadeOutSeconds?: number): void;
   setMasterGain(gain: number, rampSeconds?: number): void;
   setMuted(muted: boolean): void;
+  setEqualizer?(settings: AudioEqualizerSettings, rampSeconds?: number): void;
+  setCompressor?(settings: AudioCompressorSettings): void;
+  getDiagnostics?(): AudioOutputDiagnostics;
   resume(): Promise<void>;
   suspend(): Promise<void>;
   dispose(): Promise<void>;
@@ -21,7 +52,17 @@ export type AudioEngineStatus = "idle" | "running" | "suspended" | "disposed";
 
 export interface AudioEngineSnapshot {
   status: AudioEngineStatus;
-  activeLayers: readonly NoiseColor[];
+  activeLayers: readonly AudioLayerId[];
   masterGain: number;
   muted: boolean;
+  equalizer: AudioEqualizerSettings;
+  compressor: AudioCompressorSettings;
 }
+
+export type TEngineEvent =
+  | { type: "layer-started"; id: AudioLayerId; snapshot: AudioEngineSnapshot }
+  | { type: "layer-stopped"; id: AudioLayerId; snapshot: AudioEngineSnapshot }
+  | { type: "settings-changed"; snapshot: AudioEngineSnapshot }
+  | { type: "disposed"; snapshot: AudioEngineSnapshot };
+
+export type NoiseLayerId = NoiseColor;
