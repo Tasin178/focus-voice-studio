@@ -23,13 +23,18 @@ function normalize(samples: Float32Array): void {
   for (const sample of samples) mean += sample;
   mean /= samples.length;
   let peak = 0;
+  let sumSquares = 0;
   for (let i = 0; i < samples.length; i++) {
     const centered = samples[i] - mean;
     samples[i] = centered;
     peak = Math.max(peak, Math.abs(centered));
+    sumSquares += centered * centered;
   }
-  if (peak > 0) {
-    const scale = 0.72 / peak;
+  if (peak > 0 && samples.length > 0) {
+    // Peak-only normalization made correlated pink noise substantially quieter
+    // than white noise. Balance RMS loudness across colors while preserving headroom.
+    const rms = Math.sqrt(sumSquares / samples.length);
+    const scale = Math.min(0.30 / Math.max(rms, 1e-12), 0.95 / peak);
     for (let i = 0; i < samples.length; i++) samples[i] *= scale;
   }
 }
