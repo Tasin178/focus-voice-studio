@@ -15,6 +15,7 @@ export class WebAudioOutput implements AudioOutput {
   private midPeak: BiquadFilterNode | null = null;
   private highShelf: BiquadFilterNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private layers = new Map<AudioLayerId, LayerNodes>();
   private layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
   private generation = 0;
@@ -38,6 +39,9 @@ export class WebAudioOutput implements AudioOutput {
       const midPeak = context.createBiquadFilter();
       const highShelf = context.createBiquadFilter();
       const limiter = context.createDynamicsCompressor();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.72;
       // Pivoted tilt: 1 kHz nominal pivot, shelves at 250 Hz and 4 kHz.
       tiltLowShelf.type = "lowshelf"; tiltLowShelf.frequency.value = 250;
       tiltHighShelf.type = "highshelf"; tiltHighShelf.frequency.value = 4_000;
@@ -48,10 +52,10 @@ export class WebAudioOutput implements AudioOutput {
       master.gain.value = this.muted ? 0 : this.masterGain;
       master.connect(tiltLowShelf); tiltLowShelf.connect(tiltHighShelf);
       tiltHighShelf.connect(lowShelf); lowShelf.connect(midPeak);
-      midPeak.connect(highShelf); highShelf.connect(limiter); limiter.connect(context.destination);
+      midPeak.connect(highShelf); highShelf.connect(limiter); limiter.connect(analyser); analyser.connect(context.destination);
       this.context = context; this.master = master;
       this.tiltLowShelf = tiltLowShelf; this.tiltHighShelf = tiltHighShelf;
-      this.lowShelf = lowShelf; this.midPeak = midPeak; this.highShelf = highShelf; this.limiter = limiter;
+      this.lowShelf = lowShelf; this.midPeak = midPeak; this.highShelf = highShelf; this.limiter = limiter; this.analyser = analyser;
       this.applyEqualizer(this.equalizer, 0);
       this.applySpectralTilt(this.spectralTiltDbPerOctave, 0);
     }
@@ -169,9 +173,35 @@ export class WebAudioOutput implements AudioOutput {
   setLayerEndedHandler(handler: (id: AudioLayerId) => void): void { this.layerEndedHandler = handler; }
   getDiagnostics(): AudioOutputDiagnostics {
     const context = this.context;
-    return { state: !context ? "uninitialized" : context.state === "closed" ? "closed" : context.state === "running" ? "running" : "suspended",
+    let peakLevel: number | undefined;
+    let rmsLevel: number | undefined;
+    let spectrum: number[] | undefined;
+    if (context && this.analyser) {
+      const time = new Float32Array(this.analyser.fftSize);
+      this.analyser.getFloatTimeDomainData(time);
+      let peak = 0, sumSquares = 0;
+      for (const sample of time) { peak = Math.max(peak, Math.abs(sample)); sumSquares += sample * sample; }
+      peakLevel = peak;
+      rmsLevel = Math.sqrt(sumSquares / time.length);
+      const frequency = new Float32Array(this.analyser.frequencyBinCount);
+      this.analyser.getFloatFrequencyData(frequency);
+      spectrum = Array.from({ length: 24 }, (_, band) => {
+        const start = Math.max(1, Math.floor(Math.pow(frequency.length, band / 24)));
+        const end = Math.max(start + 1, Math.floor(Math.pow(frequency.length, (band + 1) / 24)));
+        let total = 0, count = 0;
+        for (let bin = start; bin < Math.min(end, frequency.length); bin++) {
+          const db = frequency[bin];
+          if (Number.isFinite(db)) { total += Math.max(0, Math.min(1, (db + 90) / 90)); count++; }
+        }
+        return count ? total / count : 0;
+      });
+    }
+    return {
+      state: !context ? "uninitialized" : context.state === "closed" ? "closed" : context.state === "running" ? "running" : "suspended",
       ...(context ? { sampleRate: context.sampleRate, currentTime: context.currentTime, baseLatency: context.baseLatency, outputLatency: context.outputLatency } : {}),
-      activeLayers: this.layers.size };
+      ...(peakLevel === undefined ? {} : { peakLevel, rmsLevel, spectrum }),
+      activeLayers: this.layers.size
+    };
   }
   async resume(): Promise<void> { await this.ensureContext(); }
   async suspend(): Promise<void> { if (this.context?.state === "running") await this.context.suspend(); }
@@ -183,7 +213,7 @@ export class WebAudioOutput implements AudioOutput {
     }
     this.layers.clear(); this.layerFilters.clear(); if (this.context && this.context.state !== "closed") await this.context.close();
     this.context = null; this.master = null; this.tiltLowShelf = null; this.tiltHighShelf = null;
-    this.lowShelf = null; this.midPeak = null; this.highShelf = null; this.limiter = null;
+    this.lowShelf = null; this.midPeak = null; this.highShelf = null; this.limiter = null; this.analyser = null;
   }
   private applyEqualizer(settings: AudioEqualizerSettings, rampSeconds: number): void {
     if (!this.context || !this.lowShelf || !this.midPeak || !this.highShelf) return;
