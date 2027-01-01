@@ -363,7 +363,7 @@ impl GraphRuntime {
                         AutomationTarget::LayerPan => pan = value,
                     }
                 }
-                let left_pan = ((1.0 - pan) * 0.25 * std::f32::consts::PI).cos();
+                let left_pan = ((1.0 + pan) * 0.25 * std::f32::consts::PI).cos();
                 let right_pan = ((1.0 + pan) * 0.25 * std::f32::consts::PI).sin();
                 let mut sample = input.and_then(|data| data.get(frame)).copied().unwrap_or(0.0) * gain;
                 for (spec, state) in layer.spec.processors.iter().zip(layer.states.iter_mut()) {
