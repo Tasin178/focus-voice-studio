@@ -22,6 +22,7 @@ export class FocusTimer {
   }
 
   start(now = Date.now()): void {
+    if (!Number.isFinite(now)) throw new RangeError("Timer timestamp must be finite.");
     if (this.snapshot.status === "completed") this.reset();
     if (this.snapshot.status === "running") return;
     this.snapshot.deadlineMs = now + this.snapshot.remainingMs;
@@ -29,10 +30,12 @@ export class FocusTimer {
   }
 
   pause(now = Date.now()): void {
+    if (!Number.isFinite(now)) throw new RangeError("Timer timestamp must be finite.");
     if (this.snapshot.status !== "running") return;
-    this.snapshot.remainingMs = Math.max(0, (this.snapshot.deadlineMs ?? now) - now);
+    const remainingMs = Math.max(0, (this.snapshot.deadlineMs ?? now) - now);
     this.snapshot.deadlineMs = null;
-    this.snapshot.status = "paused";
+    this.snapshot.remainingMs = remainingMs;
+    this.snapshot.status = remainingMs === 0 ? "completed" : "paused";
   }
 
   reset(): void {
@@ -47,6 +50,7 @@ export class FocusTimer {
   }
 
   tick(now = Date.now()): TimerSnapshot {
+    if (!Number.isFinite(now)) throw new RangeError("Timer timestamp must be finite.");
     if (this.snapshot.status === "running" && this.snapshot.deadlineMs !== null && now >= this.snapshot.deadlineMs) {
       this.snapshot = { ...this.snapshot, status: "completed", remainingMs: 0, deadlineMs: null };
     }
