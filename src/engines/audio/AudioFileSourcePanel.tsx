@@ -41,6 +41,7 @@ export function AudioFileSourcePanel({ engine }: { engine: T_Engine }) {
       await engine.playSamples(layerId, mono, decoded.sampleRate, {
         gain: 0.8, fadeInSeconds: 0.08, loop: true
       });
+      engine.registerExternalSource(layerId, file.name);
       setMessage("Loaded " + file.name + " as layer " + layerId + ". It stays on this device.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The audio file could not be decoded.");
