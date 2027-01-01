@@ -9,10 +9,10 @@ interface LayerNodes {
 
 type AudioContextFactory = () => AudioContext;
 
+/** Browser adapter: one shared context, one gain node per layer, and a protected master bus. */
 export class WebAudioOutput implements AudioOutput {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
-  private compressor: DynamicsCompressorNode | null = null;
   private layers = new Map<NoiseColor, LayerNodes>();
   private generation = 0;
   private masterGain = 0.22;
@@ -26,18 +26,17 @@ export class WebAudioOutput implements AudioOutput {
     if (!this.context) {
       const context = this.createContext();
       const master = context.createGain();
-      const compressor = context.createDynamicsCompressor();
-      compressor.threshold.value = -6;
-      compressor.knee.value = 3;
-      compressor.ratio.value = 12;
-      compressor.attack.value = 0.003;
-      compressor.release.value = 0.25;
+      const limiter = context.createDynamicsCompressor();
+      limiter.threshold.value = -6;
+      limiter.knee.value = 3;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.25;
       master.gain.value = this.muted ? 0 : this.masterGain;
-      master.connect(compressor);
-      compressor.connect(context.destination);
+      master.connect(limiter);
+      limiter.connect(context.destination);
       this.context = context;
       this.master = master;
-      this.compressor = compressor;
     }
     if (this.context.state !== "running") await this.context.resume();
     return this.context;
@@ -49,6 +48,8 @@ export class WebAudioOutput implements AudioOutput {
       throw new RangeError("A non-empty audio buffer and valid sample rate are required.");
     }
     const context = await this.ensureContext();
+    if (this.disposed) throw new Error("Audio output has been disposed.");
+    if (this.layers.has(id)) return;
     const buffer = context.createBuffer(1, samples.length, sampleRate);
     buffer.copyToChannel(new Float32Array(samples), 0);
     const source = context.createBufferSource();
@@ -69,7 +70,14 @@ export class WebAudioOutput implements AudioOutput {
       gain.disconnect();
     };
     this.layers.set(id, { source, gain, generation });
-    source.start();
+    try {
+      source.start();
+    } catch (error) {
+      this.layers.delete(id);
+      source.disconnect();
+      gain.disconnect();
+      throw error;
+    }
   }
 
   setLayerGain(id: NoiseColor, value: number, rampSeconds = 0.04): void {
@@ -130,6 +138,5 @@ export class WebAudioOutput implements AudioOutput {
     if (this.context && this.context.state !== "closed") await this.context.close();
     this.context = null;
     this.master = null;
-    this.compressor = null;
   }
 }
