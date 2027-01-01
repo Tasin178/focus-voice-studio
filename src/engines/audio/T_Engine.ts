@@ -5,6 +5,7 @@ import type {
   AudioEqualizerSettings,
   AudioLayerId,
   AudioOutput,
+  LayerFilterSettings,
   LayerStartOptions,
   TEngineEvent
 } from "./AudioOutput";
@@ -66,6 +67,7 @@ export class T_Engine {
   private readonly active = new Map<AudioLayerId, { gain: number; pan: number }>();
   /** Persistent per-layer defaults let presets configure layers before playback. */
   private readonly layerSettings = new Map<AudioLayerId, { gain: number; pan: number }>();
+  private readonly layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
   private readonly pending = new Map<AudioLayerId, number>();
   private readonly cancelled = new Set<number>();
   private readonly listeners = new Set<(event: TEngineEvent) => void>();
@@ -163,6 +165,8 @@ export class T_Engine {
     if (this.active.has(id) || this.pending.has(id)) return;
 
     const saved = this.layerSettings.get(id);
+    const savedFilter = this.layerFilters.get(id);
+    if (savedFilter) this.output.setLayerFilter?.(id, savedFilter, 0);
     assertFinite(options.gain ?? saved?.gain ?? 1, "Layer gain");
     assertFinite(options.pan ?? saved?.pan ?? 0, "Layer pan");
     const gain = clamp(options.gain ?? saved?.gain ?? 1, 0, 1);
@@ -243,6 +247,23 @@ export class T_Engine {
     this.layerSettings.set(id, state);
     if (this.active.has(id)) this.active.set(id, state);
     this.output.setLayerPan?.(id, value, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  /** Configure a per-layer filter, including before the layer is started. */
+  setLayerFilter(id: AudioLayerId, settings: LayerFilterSettings, rampSeconds = 0.08): void {
+    this.assertAlive();
+    if (!id.trim()) throw new RangeError("A layer ID is required.");
+    if (!["lowpass", "highpass", "bandpass", "notch", "allpass"].includes(settings.type) ||
+        !Number.isFinite(settings.frequencyHz) || !Number.isFinite(settings.resonanceQ) ||
+        !Number.isFinite(rampSeconds) || rampSeconds < 0 ||
+        settings.frequencyHz < 20 || settings.frequencyHz > 20_000 ||
+        settings.resonanceQ < 0.0001 || settings.resonanceQ > 24) {
+      throw new RangeError("Invalid layer filter settings.");
+    }
+    const value = { ...settings };
+    this.layerFilters.set(id, value);
+    this.output.setLayerFilter?.(id, value, rampSeconds);
     this.emit({ type: "settings-changed" });
   }
 
@@ -345,6 +366,7 @@ export class T_Engine {
     for (const token of this.pending.values()) this.cancelled.add(token);
     this.active.clear();
     this.layerSettings.clear();
+    this.layerFilters.clear();
     await this.output.dispose();
     this.emit({ type: "disposed" });
     this.listeners.clear();
