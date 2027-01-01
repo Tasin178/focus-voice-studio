@@ -161,13 +161,13 @@ fn visit_bus(
     visiting.push(id);
     let bus = buses.iter().find(|bus| bus.id == id)
         .ok_or(GraphValidationError("unknown bus"))?;
+    // Child buses must be mixed before their parent bus is processed.
+    order.push(id);
     if let Some(parent) = bus.parent_bus {
         visit_bus(parent, buses, visiting, visited, order)?;
     }
     visiting.pop();
     visited.push(id);
-    // Parent-before-child order is required for processing the child into its parent.
-    order.push(id);
     Ok(())
 }
 
@@ -186,7 +186,7 @@ impl ProcessorState {
                 Self::Filter { z1: 0.0, previous_input: 0.0, alpha }
             }
             ProcessorSpec::Delay { delay_frames, .. } => Self::Delay {
-                ring: vec![0.0; *delay_frames], cursor: 0,
+                ring: vec![0.0; *delay_frames * 2], cursor: 0,
             },
             _ => Self::Stateless,
         }
@@ -346,10 +346,20 @@ impl GraphRuntime {
             let bus_id = self.layers[layer_index].spec.bus_id;
             let bus_index = self.buses.iter().position(|bus| bus.spec.id == bus_id).unwrap();
             let layer = &mut self.layers[layer_index];
-            let left_pan = ((1.0 - layer.pan) * 0.25 * std::f32::consts::PI).cos();
-            let right_pan = ((1.0 + layer.pan) * 0.25 * std::f32::consts::PI).sin();
             for frame in 0..frames {
-                let mut sample = input.and_then(|data| data.get(frame)).copied().unwrap_or(0.0) * layer.gain;
+                let absolute_frame = start_frame.saturating_add(frame as u64);
+                let mut gain = layer.gain;
+                let mut pan = layer.pan;
+                for event in self.automation.iter().filter(|event| event.layer_id == layer_id && absolute_frame >= event.start_frame) {
+                    let value = event.value_at(absolute_frame);
+                    match event.target {
+                        AutomationTarget::LayerGain => gain = value,
+                        AutomationTarget::LayerPan => pan = value,
+                    }
+                }
+                let left_pan = ((1.0 - pan) * 0.25 * std::f32::consts::PI).cos();
+                let right_pan = ((1.0 + pan) * 0.25 * std::f32::consts::PI).sin();
+                let mut sample = input.and_then(|data| data.get(frame)).copied().unwrap_or(0.0) * gain;
                 for (spec, state) in layer.spec.processors.iter().zip(layer.states.iter_mut()) {
                     sample = state.process(spec, sample);
                 }
@@ -388,20 +398,6 @@ impl GraphRuntime {
                 }
             }
         }
-        // Apply scheduled gain/pan at the audio clock, per sample frame.
-        for layer in &mut self.layers {
-            let mut active_gain = None;
-            let mut active_pan = None;
-            for event in self.automation.iter().filter(|event| event.layer_id == layer.spec.id) {
-                let value = event.value_at(start_frame.saturating_add(frames.saturating_sub(1) as u64));
-                match event.target {
-                    AutomationTarget::LayerGain => active_gain = Some(value),
-                    AutomationTarget::LayerPan => active_pan = Some(value),
-                }
-            }
-            if let Some(value) = active_gain { layer.gain = value; }
-            if let Some(value) = active_pan { layer.pan = value; }
-        }
         let master = self.buses.iter().find(|bus| bus.spec.parent_bus.is_none())
             .ok_or(GraphValidationError("graph has no output bus"))?;
         output.copy_from_slice(&master.buffer[..frames * 2]);
@@ -431,7 +427,7 @@ mod tests {
         let input = [0.25_f32, -0.25, 0.5, -0.5];
         let mut output = [0.0_f32; 8];
         graph.process_block(&[(1, &input)], &mut output, 0).unwrap();
-        assert!((output[0] - 0.25 * 0.7071067).abs() < 1e-5);
+        assert!((output[0] - 0.25 * std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-5);
         assert!((output[1] - 0.25 * 0.7071067).abs() < 1e-5);
     }
 
