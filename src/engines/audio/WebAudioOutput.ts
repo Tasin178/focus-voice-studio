@@ -1,4 +1,4 @@
-import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
+import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, AutomationPoint, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
 interface LayerNodes { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; panner: StereoPannerNode; generation: number; }
 type AudioContextFactory = () => AudioContext;
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
@@ -135,12 +135,68 @@ export class WebAudioOutput implements AudioOutput {
     filter.Q.setValueAtTime(filter.Q.value, now);
     filter.Q.linearRampToValueAtTime(value.resonanceQ, now + rampSeconds);
   }
+  scheduleLayerGain(id: AudioLayerId, points: readonly AutomationPoint[]): void {
+    this.validateAutomationPoints(points, 0, 1);
+    const layer = this.layers.get(id);
+    if (!layer || !this.context) return;
+    this.scheduleParameter(layer.gain.gain, points);
+  }
+
+  scheduleLayerPan(id: AudioLayerId, points: readonly AutomationPoint[]): void {
+    this.validateAutomationPoints(points, -1, 1);
+    const layer = this.layers.get(id);
+    if (!layer || !this.context) return;
+    this.scheduleParameter(layer.panner.pan, points);
+  }
+
+  cancelLayerAutomation(id: AudioLayerId): void {
+    const layer = this.layers.get(id);
+    if (!layer || !this.context) return;
+    const now = this.context.currentTime;
+    for (const parameter of [layer.gain.gain, layer.panner.pan]) {
+      parameter.cancelScheduledValues(now);
+      parameter.setValueAtTime(parameter.value, now);
+    }
+  }
+
+  private validateAutomationPoints(points: readonly AutomationPoint[], min: number, max: number): void {
+    if (!Array.isArray(points) || points.length < 1 || points.length > 256) {
+      throw new RangeError("Automation requires between 1 and 256 points.");
+    }
+    let previousTime = -1;
+    for (const point of points) {
+      if (!Number.isFinite(point.timeSeconds) || point.timeSeconds < 0 ||
+          point.timeSeconds > 3600 || point.timeSeconds <= previousTime ||
+          !Number.isFinite(point.value) || point.value < min || point.value > max ||
+          !["step", "linear", "exponential", undefined].includes(point.curve)) {
+        throw new RangeError("Invalid automation point.");
+      }
+      previousTime = point.timeSeconds;
+    }
+  }
+
+  private scheduleParameter(parameter: AudioParam, points: readonly AutomationPoint[]): void {
+    const now = this.context!.currentTime;
+    parameter.cancelScheduledValues(now);
+    parameter.setValueAtTime(parameter.value, now);
+    let previousValue = parameter.value;
+    for (const point of points) {
+      const time = now + point.timeSeconds;
+      if (point.curve === "step") parameter.setValueAtTime(point.value, time);
+      else if (point.curve === "exponential" && previousValue > 0 && point.value > 0) {
+        parameter.exponentialRampToValueAtTime(point.value, time);
+      } else parameter.linearRampToValueAtTime(point.value, time);
+      previousValue = point.value;
+    }
+  }
+
   stopLayer(id: AudioLayerId, fadeOutSeconds = 0.25): void {
     if (!Number.isFinite(fadeOutSeconds) || fadeOutSeconds < 0) {
       throw new RangeError("fadeOutSeconds must be finite and non-negative.");
     }
     const layer = this.layers.get(id); if (!layer || !this.context) return;
     this.layers.delete(id); const now = this.context.currentTime, fade = Math.max(0.005, fadeOutSeconds);
+    layer.gain.gain.cancelScheduledValues(now);
     layer.gain.gain.cancelScheduledValues(now); layer.gain.gain.setValueAtTime(layer.gain.gain.value, now);
     layer.gain.gain.linearRampToValueAtTime(0, now + fade);
     try { layer.source.stop(now + fade + 0.02); } catch { /* source already stopped */ }
