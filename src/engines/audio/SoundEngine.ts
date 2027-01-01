@@ -77,14 +77,17 @@ export class SoundEngine {
   setLayerGain(color: NoiseColor, gain: number, rampSeconds?: number): void {
     this.assertAlive();
     if (!Number.isFinite(gain)) throw new RangeError("Layer gain must be finite.");
-    this.output.setLayerGain(color, Math.min(1, Math.max(0, gain)), rampSeconds);
+    const clamped = Math.min(1, Math.max(0, gain));
+    if (rampSeconds === undefined) this.output.setLayerGain(color, clamped);
+    else this.output.setLayerGain(color, clamped, rampSeconds);
   }
 
   setMasterGain(gain: number, rampSeconds?: number): void {
     this.assertAlive();
     if (!Number.isFinite(gain)) throw new RangeError("Master gain must be finite.");
     this.masterGain = Math.min(0.7, Math.max(0, gain));
-    this.output.setMasterGain(this.masterGain, rampSeconds);
+    if (rampSeconds === undefined) this.output.setMasterGain(this.masterGain);
+    else this.output.setMasterGain(this.masterGain, rampSeconds);
   }
 
   setMuted(muted: boolean): void {
