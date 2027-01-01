@@ -28,6 +28,9 @@ function createOutput(): AudioOutput & {
     setLayerGain: vi.fn(),
     setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
     setLayerFilter: vi.fn((_id: string, value: typeof output.filter) => { output.filter = value; }),
+    scheduleLayerGain: vi.fn(),
+    scheduleLayerPan: vi.fn(),
+    cancelLayerAutomation: vi.fn(),
     stopLayer: vi.fn((id: string) => { output.stopped.push(id); }),
     stopAll: vi.fn(),
     setMasterGain: vi.fn((value: number) => { output.master = value; }),
@@ -135,6 +138,22 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(output.startLayer).toHaveBeenCalledWith("ambient.rain", expect.any(Float32Array), 8000, {
       gain: 0.42, pan: -0.35, fadeInSeconds: 0.8, loop: true
     });
+  });
+
+  it("schedules validated gain and pan automation for active layers", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    await engine.playSamples("automation.pad", new Float32Array(32).fill(0.1), 8000);
+    const gainLane = [{ timeSeconds: 0, value: 0.2 }, { timeSeconds: 8, value: 0.8, curve: "linear" as const }];
+    const panLane = [{ timeSeconds: 0, value: -0.5 }, { timeSeconds: 4, value: 0.5, curve: "exponential" as const }];
+    engine.scheduleLayerGain("automation.pad", gainLane);
+    engine.scheduleLayerPan("automation.pad", panLane);
+    expect(output.scheduleLayerGain).toHaveBeenCalledWith("automation.pad", gainLane);
+    expect(output.scheduleLayerPan).toHaveBeenCalledWith("automation.pad", panLane);
+    expect(() => engine.scheduleLayerGain("missing", gainLane)).toThrow("active layer");
+    expect(() => engine.scheduleLayerPan("automation.pad", [{ timeSeconds: 1, value: 2 }])).toThrow(RangeError);
+    engine.cancelLayerAutomation("automation.pad");
+    expect(output.cancelLayerAutomation).toHaveBeenCalledWith("automation.pad");
   });
 
   it("stores and applies per-layer filter settings before playback", async () => {
