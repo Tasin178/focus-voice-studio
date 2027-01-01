@@ -21,6 +21,7 @@ function App() {
   const [remaining, setRemaining] = useState(25 * 60_000);
   const [timerStatus, setTimerStatus] = useState("idle");
   const [error, setError] = useState("");
+  const [stopSoundOnComplete, setStopSoundOnComplete] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -30,6 +31,19 @@ function App() {
     }, 250);
     return () => { window.clearInterval(id); void engine.dispose(); };
   }, [engine, timer]);
+
+  useEffect(() => {
+    if (timerStatus === "completed" && stopSoundOnComplete && active.length > 0) {
+      engine.stopAll();
+      setActive([]);
+    }
+  }, [timerStatus, stopSoundOnComplete, active.length, engine]);
+
+  const stopAllSounds = () => {
+    engine.stopAll();
+    setActive([]);
+    setError("");
+  };
 
   const toggle = async (color: NoiseColor) => {
     setError("");
@@ -77,7 +91,7 @@ function App() {
     </section>
 
     <section className="studio panel">
-      <div className="section-head"><div><div className="eyebrow">01 / SOUND STUDIO</div><h2>Your sound layers</h2></div><span className="live">{active.length ? "● PLAYING" : "○ READY"}</span></div>
+      <div className="section-head"><div><div className="eyebrow">01 / SOUND STUDIO</div><h2>Your sound layers</h2></div><div className="studio-status"><span className="live">{active.length ? "● PLAYING" : "○ SILENCE"}</span><button className="silence-button" type="button" onClick={stopAllSounds} disabled={active.length === 0}>Silence all</button></div></div>
       <div className="noise-grid">
         {(["white", "pink", "brown"] as const).map(color => <article className={`noise-card ${active.includes(color) ? "selected" : ""}`} key={color}>
           <div className={`noise-symbol ${color}`} aria-hidden="true"><span/></div>
@@ -95,12 +109,12 @@ function App() {
     <section className="timer-panel panel">
       <div className="timer-copy"><div className="eyebrow">02 / FOCUS SESSION</div><h2>Time to settle in.</h2><p>A little structure. A lot of room to think.</p>
         <div className="timer-controls"><label htmlFor="duration">SESSION</label><select id="duration" value={minutes} disabled={timerStatus === "running"} onChange={event => updateMinutes(Number(event.target.value))}><option value="25">25 minutes</option><option value="50">50 minutes</option><option value="15">15 minutes</option><option value="45">45 minutes</option></select></div>
-        <div className="timer-buttons"><button className="primary" onClick={timerAction}>{timerStatus === "running" ? "Pause session" : timerStatus === "paused" ? "Resume session" : "Start session"}</button><button className="quiet" onClick={() => { timer.reset(); setRemaining(minutes * 60_000); setTimerStatus("idle"); }}>Reset</button></div>
+        <div className="timer-buttons"><button className="primary" onClick={timerAction}>{timerStatus === "running" ? "Pause session" : timerStatus === "paused" ? "Resume session" : "Start session"}</button><button className="quiet" onClick={() => { timer.reset(); setRemaining(minutes * 60_000); setTimerStatus("idle"); }}>Reset</button></div><label className="session-option"><input type="checkbox" checked={stopSoundOnComplete} onChange={event => setStopSoundOnComplete(event.target.checked)} /> Stop sounds when the session ends</label>
       </div>
       <div className="timer-display"><div className="timer-ring"><div><strong>{format(remaining)}</strong><span>{timerStatus === "running" ? "FOCUSING" : timerStatus === "completed" ? "COMPLETE" : "READY WHEN YOU ARE"}</span></div></div></div>
     </section>
 
-    <section className="note"><span>✳</span><p><strong>A note on the science</strong><br/>Noise can help mask some distractions, but no sound is proven to boost focus for everyone. White and pink noise have limited, population-specific research; brown noise is experimental. Your response is personal.</p></section>
+    <section className="note"><span>✳</span><p><strong>A note on the science</strong><br/>Noise can help mask some distractions, but it does not cancel external sound and no sound is proven to boost focus for everyone. White and pink noise have limited, population-specific research; brown noise is experimental. Your response is personal.</p></section>
     {error && <p className="error" role="alert">{error}</p>}
     <footer><span>FOCUS VOICE STUDIO · ALPHA 0.1.0</span><span>LOCAL BY DESIGN · NO ACCOUNT NEEDED</span></footer>
   </main>;
