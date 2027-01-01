@@ -165,7 +165,7 @@ export class WebAudioOutput implements AudioOutput {
     layer.effectNodes = nextNodes;
     layer.effectOscillators = nextOscillators;
     layer.effectMixGain = nextMix;
-    window.setTimeout(() => this.disconnectEffectChain(previousNodes, previousOscillators), 60);
+    setTimeout(() => this.disconnectEffectChain(previousNodes, previousOscillators), 60);
   }
 
   clearLayerEffects(id: AudioLayerId): void {
