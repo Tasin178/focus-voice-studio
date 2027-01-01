@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { T_Engine, type TEnginePreset } from "./T_Engine";
 import { WebAudioOutput } from "./WebAudioOutput";
+import { WasmAudioWorkletAdapter } from "./WasmAudioWorkletAdapter";
 import { TonalSourcePanel } from "./TonalSourcePanel";
 import { AudioFileSourcePanel } from "./AudioFileSourcePanel";
 import type { AudioEngineSnapshot, AudioOutputDiagnostics, LayerEffect, LayerFilterType } from "./AudioOutput";
@@ -36,6 +37,8 @@ export function T_EngineStudio() {
   const [effectState, setEffectState] = useState({ delay: false, delayTime: 0.28, delayFeedback: 0.32, delayMix: 0.25, chorus: false, chorusRate: 0.8, chorusDepth: 0.008, chorusDelay: 18, tremolo: false, tremoloRate: 4, tremoloDepth: 0.25, saturation: 0, reverb: false, reverbDecay: 2.2, reverbMix: 0.2 });
   const [effectOrder, setEffectOrder] = useState(["delay", "chorus", "tremolo", "saturation", "reverb"]);
   const [error, setError] = useState("");
+  const [wasmAdapter, setWasmAdapter] = useState<WasmAudioWorkletAdapter | null>(null);
+  const [wasmStatus, setWasmStatus] = useState("Not started");
 
   useEffect(() => {
     const unsubscribe = engine.subscribe(event => setSnapshot(event.snapshot));
@@ -49,6 +52,30 @@ export function T_EngineStudio() {
       void engine.dispose();
     };
   }, [engine]);
+
+  useEffect(() => () => wasmAdapter?.dispose(), [wasmAdapter]);
+
+  const toggleWasmPreview = async () => {
+    if (wasmAdapter) {
+      wasmAdapter.dispose();
+      setWasmAdapter(null);
+      setWasmStatus("Stopped");
+      return;
+    }
+    try {
+      const adapter = await WasmAudioWorkletAdapter.create();
+      adapter.node.port.onmessage = event => {
+        if (event.data?.type === "ready") setWasmStatus("WASM runtime ready · API " + event.data.apiVersion);
+        if (event.data?.type === "error") { setWasmStatus("WASM error"); setError(String(event.data.message)); }
+      };
+      await adapter.startTestTone(220);
+      setWasmAdapter(adapter);
+      setWasmStatus("Loading WASM runtime…");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "WASM AudioWorklet could not start.");
+      setWasmStatus("Unavailable");
+    }
+  };
 
   const toggle = async (color: NoiseColor) => {
     setError("");
@@ -209,6 +236,11 @@ export function T_EngineStudio() {
       <span>ENGINE CONTROL ROOM</span>
       <h2>Shape every layer.<br/><em>Own the whole mix.</em></h2>
       <p>Independent layer playback, automation, stereo positioning, master processing and runtime diagnostics.</p>
+    </section>
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>00 / RUST BROWSER ADAPTER</small><h2>WASM AudioWorklet</h2></div><span className="te-chip">EXPERIMENTAL</span></div>
+      <p className="te-generator-note">Run the Rust graph through a browser AudioWorklet using a local sine test source. This validates the WASM host boundary; it does not yet replace the TypeScript multi-layer playback engine.</p>
+      <div className="te-presets"><button type="button" onClick={() => void toggleWasmPreview()}>{wasmAdapter ? "Stop WASM preview" : "Run WASM preview"}</button><span className="te-chip">{wasmStatus}</span></div>
     </section>
     <section className="te-panel">
       <div className="te-section-title"><div><small>01 / SOURCE LAYERS</small><h2>Sound bank</h2></div><button onClick={() => engine.stopAll()}>Stop all layers</button></div>
