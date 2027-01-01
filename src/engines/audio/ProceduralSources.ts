@@ -169,7 +169,7 @@ function sourceRandom(seed: number): () => number {
   };
 }
 
-function validateProceduralOptions(options: ProceduralSourceOptions): void {
+function limitSourcePeak(samples: Float32Array, ceiling = 0.95): Float32Array {\n  let peak = 0;\n  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));\n  if (peak > ceiling) {\n    const scale = ceiling / peak;\n    for (let i = 0; i < samples.length; i++) samples[i] *= scale;\n  }\n  return samples;\n}\n\nfunction validateProceduralOptions(options: ProceduralSourceOptions): void {
   if (!Number.isFinite(options.sampleRate) || options.sampleRate < 8_000 || options.sampleRate > 192_000)
     throw new RangeError("sampleRate must be between 8000 and 192000 Hz.");
   if (!Number.isFinite(options.durationSeconds) || options.durationSeconds <= 0 || options.durationSeconds > 120)
