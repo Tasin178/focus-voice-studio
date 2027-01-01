@@ -71,7 +71,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          sdkmanager --channel=3 "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
           # sdkmanager names API 37 as android-37.0; Gradle resolves compileSdk 37 as android-37.
           test -d "$ANDROID_HOME/platforms/android-37.0"
           ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
