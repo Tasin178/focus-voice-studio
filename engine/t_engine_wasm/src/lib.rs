@@ -132,7 +132,7 @@ pub extern "C" fn t_engine_alloc(sample_count: usize) -> *mut f32 {
 /// Pointer must be a live allocation returned by t_engine_alloc with this length.
 #[no_mangle]
 pub unsafe extern "C" fn t_engine_dealloc(pointer: *mut f32, sample_count: usize) {
-    if !pointer.is_null() && sample_count > 0 && sample_count <= MAX_FRAMES * 2 {
+    if !pointer.is_null() && sample_count > 0 && sample_count <= MAX_FRAMES * MAX_LAYERS {
         drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(pointer, sample_count)));
     }
 }

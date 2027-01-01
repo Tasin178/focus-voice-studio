@@ -32,6 +32,10 @@ jobs:
           cargo clippy --manifest-path engine/t_engine_wasm/Cargo.toml --target wasm32-unknown-unknown -- -D warnings
           cargo build --manifest-path engine/t_engine_wasm/Cargo.toml --target wasm32-unknown-unknown --target-dir target --release
       - run: npm ci
+      - name: Install headless browser test runner
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: node --check scripts/set-android-version.mjs
       - run: npm test
@@ -45,6 +49,8 @@ jobs:
           test -s dist-t-engine/t-engine.html
           grep -q "data:application/wasm;base64" dist-t-engine/t-engine.html
           grep -q 'registerProcessor("t-engine-wasm"' dist-t-engine/t-engine.html
+      - name: Exercise multi-layer Rust graph in offline standalone Chromium
+        run: node scripts/test-wasm-offline-browser.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: focus-voice-studio-alpha-web

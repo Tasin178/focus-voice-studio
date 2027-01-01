@@ -77,6 +77,7 @@ export class WasmAudioWorkletAdapter {
     if(!Number.isFinite(frequencyHz)||frequencyHz<20||frequencyHz>20000) throw new RangeError("Test tone frequency must be in [20, 20000] Hz.");
     await this.context.resume();
     this.connect();
+    if(this.sources.has(layerId)) return;
     const oscillator=this.context.createOscillator(); oscillator.type="sine"; oscillator.frequency.value=frequencyHz;
     this.connectLayer(layerId,oscillator); oscillator.start();
     this.sources.set(layerId,oscillator);

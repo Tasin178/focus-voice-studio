@@ -63,14 +63,31 @@ export function T_EngineStudio() {
       return;
     }
     try {
-      const adapter = await WasmAudioWorkletAdapter.create();
-      adapter.node.port.onmessage = event => {
-        if (event.data?.type === "ready") setWasmStatus("WASM runtime ready · API " + event.data.apiVersion);
-        if (event.data?.type === "error") { setWasmStatus("WASM error"); setError(String(event.data.message)); }
+      const graph = {
+        layers: [
+          { id: 101, busId: 1, gain: 0.65, pan: -0.55, processors: [{ kind: "gain", gain: 0.8 }] },
+          { id: 202, busId: 2, gain: 0.65, pan: 0.55, processors: [{ kind: "gain", gain: 0.8 }] },
+          { id: 303, busId: 0, gain: 0.25, pan: 0, muted: true }
+        ],
+        buses: [{ id: 1, parentId: 0 }, { id: 2, parentId: 0 }, { id: 0 }],
+        sends: [{ layerId: 101, busId: 2, level: 0.12 }]
       };
-      await adapter.startTestTone(220);
+      const adapter = await WasmAudioWorkletAdapter.create({ graph });
+      const analyser = adapter.context.createAnalyser();
+      analyser.fftSize = 2048;
+      adapter.connect(analyser);
+      analyser.connect(adapter.context.destination);
+      await adapter.startTestTone(220, 101);
+      await adapter.startTestTone(330, 202);
       setWasmAdapter(adapter);
-      setWasmStatus("Loading WASM runtime…");
+      window.setTimeout(() => {
+        const samples = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(samples);
+        const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+        if (rms > 0.0001) setWasmStatus("WASM graph live · 2 layers · RMS " + rms.toFixed(4));
+        else { setWasmStatus("WASM graph silent"); setError("The Rust graph produced no measurable browser audio output."); }
+      }, 350);
+      setWasmStatus("WASM graph initializing…");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "WASM AudioWorklet could not start.");
       setWasmStatus("Unavailable");
