@@ -30,6 +30,7 @@ export function T_EngineStudio() {
   const [automationEndGain, setAutomationEndGain] = useState(65);
   const [automationEndPan, setAutomationEndPan] = useState(60);
   const [automationDuration, setAutomationDuration] = useState(8);
+  const [renameTarget, setRenameTarget] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -55,6 +56,17 @@ export function T_EngineStudio() {
       engine.setLayerPan(color, pan / 100, ramp / 1000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Audio could not start.");
+    }
+  };
+
+  const renameSelectedLayer = async () => {
+    try {
+      await engine.renameLayer(selectedLayer, renameTarget);
+      setSelectedLayer(renameTarget);
+      setRenameTarget("");
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The layer could not be renamed.");
     }
   };
 
@@ -183,6 +195,26 @@ export function T_EngineStudio() {
       </div>
     </section>
 
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>01A / LAYER MANAGEMENT</small><h2>Active layer rack</h2></div><span className="te-chip">{snapshot.activeLayers.length} ACTIVE</span></div>
+      {snapshot.activeLayers.length === 0 && <p className="te-generator-note">Start a source to populate the layer rack. Layers can be muted, soloed, duplicated, renamed, reordered and removed independently.</p>}
+      <div className="te-layer-rack">
+        {snapshot.activeLayers.map((id, index) => <div className="te-layer-row" key={id}>
+          <button type="button" className={selectedLayer === id ? "te-layer-name selected" : "te-layer-name"} onClick={() => setSelectedLayer(id)}>{id}</button>
+          <button type="button" onClick={() => engine.setLayerMute(id, !engine.mutedLayerIds.includes(id))}>{engine.mutedLayerIds.includes(id) ? "Unmute" : "Mute"}</button>
+          <button type="button" onClick={() => engine.setSoloLayer(engine.soloedLayerId === id ? null : id)}>{engine.soloedLayerId === id ? "Unsolo" : "Solo"}</button>
+          <button type="button" onClick={() => void engine.duplicateLayer(id, id + ".copy." + Date.now())}>Duplicate</button>
+          <button type="button" disabled={index === 0} onClick={() => engine.moveLayer(id, index - 1)}>↑</button>
+          <button type="button" disabled={index === snapshot.activeLayers.length - 1} onClick={() => engine.moveLayer(id, index + 1)}>↓</button>
+          <button type="button" onClick={() => engine.removeLayer(id)}>Remove</button>
+        </div>)}
+      </div>
+      {snapshot.activeLayers.includes(selectedLayer) && <div className="te-rename-row">
+        <input aria-label="New layer name" value={renameTarget} onChange={event => setRenameTarget(event.target.value)} placeholder="New layer name" maxLength={120} />
+        <button type="button" disabled={!renameTarget.trim() || renameTarget === selectedLayer} onClick={() => void renameSelectedLayer()}>Rename selected layer</button>
+      </div>}
+      {engine.soloedLayerId && <p className="te-generator-note">Solo active: {engine.soloedLayerId}. Other layers are temporarily attenuated.</p>}
+    </section>
     <TonalSourcePanel engine={engine} />
 
     <section className="te-panel">
