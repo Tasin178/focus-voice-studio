@@ -48,9 +48,12 @@ export class WasmAudioWorkletAdapter {
     if(!graph.layers.length||graph.layers.length>64) throw new RangeError("Graph must contain 1–64 layers.");
     const blobUrl=URL.createObjectURL(new Blob([workletSource],{type:"text/javascript"}));
     try{await context.audioWorklet.addModule(blobUrl);}finally{URL.revokeObjectURL(blobUrl);}
+    const wasmResponse=await fetch(wasmUrl);
+    if(!wasmResponse.ok) throw new Error("Unable to load embedded T_Engine WASM: "+wasmResponse.status);
+    const wasmBytes=await wasmResponse.arrayBuffer();
     const node=new AudioWorkletNode(context,"t-engine-wasm",{
       numberOfInputs:graph.layers.length,numberOfOutputs:1,outputChannelCount:[2],
-      processorOptions:{wasmUrl,graph}
+      processorOptions:{wasmBytes,graph}
     });
     const adapter=new WasmAudioWorkletAdapter(context,node,graph);
     await adapter.readyPromise;

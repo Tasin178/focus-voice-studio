@@ -23,7 +23,7 @@ class TEngineProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ type: "automation-result", requestId: message.requestId, status });
       }
     };
-    this.initialize(options.processorOptions?.wasmUrl, options.processorOptions?.graph).catch((error) => {
+    this.initialize(options.processorOptions?.wasmBytes, options.processorOptions?.graph).catch((error) => {
       this.port.postMessage({ type: "error", message: String(error) });
     });
   }
@@ -37,12 +37,9 @@ class TEngineProcessor extends AudioWorkletProcessor {
     return { ptr, words };
   }
 
-  async initialize(wasmUrl, graph) {
-    if (!wasmUrl) throw new Error("Missing embedded T_Engine WASM URL.");
-    const response = await fetch(wasmUrl);
-    if (!response.ok) throw new Error("Unable to load T_Engine WASM: " + response.status);
-    const bytes = await response.arrayBuffer();
-    const result = await WebAssembly.instantiate(bytes, {});
+  async initialize(wasmBytes, graph) {
+    if (!wasmBytes) throw new Error("Missing embedded T_Engine WASM bytes.");
+    const result = await WebAssembly.instantiate(wasmBytes, {});
     this.wasm = result.instance.exports;
     if (this.disposed) return;
     const spec = graph || {
