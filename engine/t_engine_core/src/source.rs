@@ -106,7 +106,7 @@ fn waveform(phase: f32, shape: Waveform, sample_rate: u32, fundamental_hz: f32) 
     if shape == Waveform::Sine {
         return phase.sin();
     }
-    let max_harmonic = ((sample_rate as f32 * 0.49 / fundamental_hz).floor() as usize).min(128);
+    let max_harmonic = ((sample_rate as f32 * 0.49 / fundamental_hz).floor() as usize).clamp(1, 128);
     let mut sum = 0.0;
     let mut normalization = 0.0;
     match shape {

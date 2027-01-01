@@ -38,6 +38,11 @@ fn oscillator_and_multi_tone_render_finite_pcm() {
     assert_eq!(harmonic_stack.samples.len(), 4_800);
     assert!(peak(&harmonic_stack.samples) <= 0.2);
 
+    let near_nyquist = render_source(&SourceSpec::Oscillator {
+        frequency_hz: 90_000.0, waveform: Waveform::Square, phase_radians: 0.0,
+    }, EngineConfig { sample_rate: 192_000, duration_seconds: 0.01, amplitude: 0.2 }).unwrap();
+    assert!(near_nyquist.samples.iter().any(|sample| sample.abs() > 0.0));
+
     let mix = render_source(&SourceSpec::MultiTone {
         frequencies_hz: vec![220.0, 440.0, 660.0], waveform: Waveform::Sine,
     }, config()).unwrap();
