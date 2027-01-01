@@ -29,7 +29,9 @@ export interface TEnginePlayOptions extends LayerStartOptions {
   durationSeconds?: number;
 }
 
-export interface TEnginePreset {\n  version?: 1;\n  name?: string;
+export interface TEnginePreset {
+  version?: 1;
+  name?: string;
   masterGain?: number;
   muted?: boolean;
   equalizer?: Partial<AudioEqualizerSettings>;
