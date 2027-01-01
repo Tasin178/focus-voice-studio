@@ -90,20 +90,27 @@ export class WebAudioOutput implements AudioOutput {
   }
 
   setLayerGain(id: AudioLayerId, value: number, rampSeconds = 0.04): void {
+    if (!Number.isFinite(value) || !Number.isFinite(rampSeconds) || rampSeconds < 0) {
+      throw new RangeError("Gain and ramp must be finite; ramp must be non-negative.");
+    }
     const layer = this.layers.get(id); if (!layer || !this.context) return;
-    const gain = clamp(value, 0, 1), ramp = Math.max(0, rampSeconds);
-    if (!Number.isFinite(gain) || !Number.isFinite(ramp)) throw new RangeError("Gain and ramp must be finite.");
+    const gain = clamp(value, 0, 1), ramp = rampSeconds;
     const now = this.context.currentTime; layer.gain.gain.cancelScheduledValues(now);
     layer.gain.gain.setValueAtTime(layer.gain.gain.value, now); layer.gain.gain.linearRampToValueAtTime(gain, now + ramp);
   }
   setLayerPan(id: AudioLayerId, value: number, rampSeconds = 0.04): void {
+    if (!Number.isFinite(value) || !Number.isFinite(rampSeconds) || rampSeconds < 0) {
+      throw new RangeError("Pan and ramp must be finite; ramp must be non-negative.");
+    }
     const layer = this.layers.get(id); if (!layer || !this.context) return;
-    const pan = clamp(value, -1, 1), ramp = Math.max(0, rampSeconds);
-    if (!Number.isFinite(pan) || !Number.isFinite(ramp)) throw new RangeError("Pan and ramp must be finite.");
+    const pan = clamp(value, -1, 1), ramp = rampSeconds;
     const now = this.context.currentTime; layer.panner.pan.cancelScheduledValues(now);
     layer.panner.pan.setValueAtTime(layer.panner.pan.value, now); layer.panner.pan.linearRampToValueAtTime(pan, now + ramp);
   }
   stopLayer(id: AudioLayerId, fadeOutSeconds = 0.25): void {
+    if (!Number.isFinite(fadeOutSeconds) || fadeOutSeconds < 0) {
+      throw new RangeError("fadeOutSeconds must be finite and non-negative.");
+    }
     const layer = this.layers.get(id); if (!layer || !this.context) return;
     this.layers.delete(id); const now = this.context.currentTime, fade = Math.max(0.005, fadeOutSeconds);
     layer.gain.gain.cancelScheduledValues(now); layer.gain.gain.setValueAtTime(layer.gain.gain.value, now);
