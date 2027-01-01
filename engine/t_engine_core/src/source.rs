@@ -298,11 +298,11 @@ mod tests {
     fn seeded_rng_matches_typescript_mulberry32_golden_vector() {
         let mut state = 0x71e91_u64;
         let expected = [
-            0.5366798043_f32,
-            0.5893151164_f32,
-            0.0286440160_f32,
-            0.9205579758_f32,
-            0.8374115229_f32,
+            0.536_679_8_f32,
+            0.589_315_1_f32,
+            0.028_644_016_f32,
+            0.920_558_f32,
+            0.837_411_5_f32,
         ];
         for value in expected {
             assert!((random_unit(&mut state) - value).abs() < 1e-7);
