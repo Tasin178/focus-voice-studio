@@ -110,7 +110,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install dependencies
         run: |
-          npm install --package-lock-only --ignore-scripts
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci
       - name: Build Tauri NSIS installer
