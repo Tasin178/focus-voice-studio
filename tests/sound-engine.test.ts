@@ -11,6 +11,7 @@ function createOutput(): AudioOutput & {
   pan: number;
   equalizer: { lowGainDb: number; midGainDb: number; highGainDb: number };
   compressor: { threshold: number; knee: number; ratio: number; attack: number; release: number };
+  endedHandler: ((id: string) => void) | null;
 } {
   const output = {
     started: [] as string[],
@@ -20,6 +21,7 @@ function createOutput(): AudioOutput & {
     pan: 0,
     equalizer: { lowGainDb: 0, midGainDb: 0, highGainDb: 0 },
     compressor: { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 },
+    endedHandler: null as ((id: string) => void) | null,
     startLayer: vi.fn(async (id: string) => { output.started.push(id); }),
     setLayerGain: vi.fn(),
     setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
@@ -30,6 +32,7 @@ function createOutput(): AudioOutput & {
     setEqualizer: vi.fn((value: typeof output.equalizer) => { output.equalizer = value; }),
     setCompressor: vi.fn((value: typeof output.compressor) => { output.compressor = value; }),
     getDiagnostics: vi.fn(() => ({ state: "running" as const, activeLayers: output.started.length })),
+    setLayerEndedHandler: vi.fn((handler: (id: string) => void) => { output.endedHandler = handler; }),
     resume: vi.fn(async () => {}),
     suspend: vi.fn(async () => {}),
     dispose: vi.fn(async () => {})
@@ -124,6 +127,15 @@ describe("T_Engine advanced reusable runtime", () => {
     const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
     await expect(engine.playSamples(" ", new Float32Array([0.1]), 8000)).rejects.toThrow("layer ID");
     await expect(engine.playSamples("bad", new Float32Array([Number.NaN]), 8000)).rejects.toThrow("finite");
+  });
+
+  it("removes one-shot layers from the active snapshot when the output ends", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    await engine.playSamples("oneshot.chime", new Float32Array(16).fill(0.1), 8000, { loop: false });
+    expect(engine.snapshot.activeLayers).toContain("oneshot.chime");
+    output.endedHandler?.("oneshot.chime");
+    expect(engine.snapshot.activeLayers).not.toContain("oneshot.chime");
   });
 
   it("requires both crossfade layers to be active", async () => {

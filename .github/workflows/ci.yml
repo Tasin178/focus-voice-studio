@@ -31,4 +31,5 @@ jobs:
           name: focus-voice-studio-alpha-web
           path: |
             dist/
+            dist-t-engine/t-engine.html
           if-no-files-found: error
