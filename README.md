@@ -12,19 +12,19 @@ A local-first sound-masking and concentration environment. The app generates adj
 ## Current release line
 **Alpha 0.1.0** is being packaged on the `alpha/0.1.0` branch.
 
-Each GitHub alpha release is intended to contain exactly these three downloadable assets:
+Each GitHub alpha release contains exactly these three project assets:
 1. `focus-voice-studio.apk` — Android install package (debug-signed for alpha testing).
 2. `focus-voice-studio.exe` — Windows NSIS setup installer (not Authenticode-signed).
 3. `focus-voice-studio.html` — single-file offline browser version.
 
-A tag-driven GitHub Actions workflow builds all three independently and publishes the release only when all three builds succeed.
+A tag-driven GitHub Actions workflow builds all three independently, validates the outputs, calculates SHA-256 checksums, and publishes only when all three builds succeed.
 
 ## Alpha limitations
 - The noise generators are prototypes; Welch PSD spectral validation and long-duration audio soak testing are not complete.
 - The Android package currently hosts the web app in a Capacitor WebView. Reliable screen-off/background playback, media notification controls, audio focus handling, and headset-disconnect behavior require the planned native Media3 service and are not claimed in this alpha.
 - The Windows installer is unsigned. Windows may show a SmartScreen warning.
 - The Android APK is debug-signed for direct alpha installation; it is not a Play Store release.
-- The standalone HTML has been built by CI; manual offline browser/audio smoke testing remains necessary.
+- The standalone HTML is designed to work offline; manual browser/audio smoke testing remains necessary.
 - Brown noise is experimental and should not be described as scientifically superior.
 
 ## Research and architecture
@@ -33,6 +33,7 @@ A tag-driven GitHub Actions workflow builds all three independently and publishe
 - [Module blueprint](docs/architecture/MODULE_BLUEPRINT.md)
 - [Alpha scope and acceptance criteria](docs/alpha/ALPHA_SPEC.md)
 - [Alpha release notes](docs/alpha/RELEASE_NOTES.md)
+- [Release asset contract](docs/release/RELEASE_CONTRACT.md)
 
 ## Development
 Node.js 26 or newer is required by the current toolchain.
@@ -46,7 +47,7 @@ npm run build
 npm run build:standalone
 ```
 
-Android development uses Capacitor 9. Windows packaging uses Tauri 2 and the NSIS installer target.
+Android development uses Capacitor 9: run `npm run android:add` once, then `npm run android:sync` after web changes. Windows packaging uses Tauri 2: run `npm run build:windows` on Windows with Rust installed.
 
 ## Evidence policy
 A 2024 meta-analysis found small, population-specific effects of white/pink noise in youth with ADHD/elevated attention symptoms, while comparison groups without those symptoms showed a small negative effect; no eligible brown-noise studies were identified. Individual responses and tasks vary. Masking reduces the perceptual salience of some sounds; it does not physically remove or cancel noise.
