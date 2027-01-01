@@ -32,6 +32,7 @@ export function T_EngineStudio() {
   const [automationEndPan, setAutomationEndPan] = useState(60);
   const [automationDuration, setAutomationDuration] = useState(8);
   const [renameTarget, setRenameTarget] = useState("");
+  const [sceneMessage, setSceneMessage] = useState("");
   const [effectState, setEffectState] = useState({ delay: false, delayTime: 0.28, delayFeedback: 0.32, delayMix: 0.25, chorus: false, chorusRate: 0.8, chorusDepth: 0.008, chorusDelay: 18, tremolo: false, tremoloRate: 4, tremoloDepth: 0.25, saturation: 0, reverb: false, reverbDecay: 2.2, reverbMix: 0.2 });
   const [error, setError] = useState("");
 
@@ -119,7 +120,7 @@ export function T_EngineStudio() {
     try {
       const serialized = await file.text();
       const preset = JSON.parse(serialized) as TEnginePreset;
-      engine.importPreset(serialized);
+      const restoreResult = await engine.importScene(serialized);
       if (preset.masterGain !== undefined) setMaster(Math.round(preset.masterGain * 100));
       if (preset.spectralTiltDbPerOctave !== undefined) setTilt(preset.spectralTiltDbPerOctave);
       if (preset.equalizer) {
@@ -162,6 +163,9 @@ export function T_EngineStudio() {
         }));
       }
       setError("");
+      setSceneMessage(restoreResult.missingExternalAssets.length > 0
+        ? "Procedural layers restored. Re-import these local audio assets: " + restoreResult.missingExternalAssets.join(", ")
+        : "Scene settings and procedural source layers restored.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The scene could not be imported.");
     } finally {
@@ -385,6 +389,7 @@ export function T_EngineStudio() {
     <section className="te-panel">
       <div className="te-section-title"><div><small>04 / SCENE PORTABILITY</small><h2>Save your sound</h2></div><span className="te-chip">JSON · V1</span></div>
       <p className="te-generator-note">Export the current engine settings and configured layer controls as a versioned scene file. Imports are size-limited and validated before application.</p>
+      {sceneMessage && <p className="te-generator-note" role="status">{sceneMessage}</p>}
       <div className="te-presets">
         <button type="button" onClick={exportScene}>Export scene JSON</button>
         <button type="button" onClick={() => document.getElementById("t-engine-scene-import")?.click()}>Import scene JSON</button>
