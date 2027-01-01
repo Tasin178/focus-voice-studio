@@ -1,5 +1,5 @@
-import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, AutomationPoint, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
-interface LayerNodes { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; panner: StereoPannerNode; generation: number; }
+import type { AudioCompressorSettings, AudioEqualizerSettings, AudioLayerId, AudioOutput, AudioOutputDiagnostics, AutomationPoint, LayerEffect, LayerFilterSettings, LayerStartOptions } from "./AudioOutput";
+interface LayerNodes { source: AudioBufferSourceNode; filter: BiquadFilterNode; gain: GainNode; panner: StereoPannerNode; effectNodes: AudioNode[]; effectOscillators: OscillatorNode[]; targetGain: number; generation: number; }
 type AudioContextFactory = () => AudioContext;
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
 const DEFAULT_COMPRESSOR: AudioCompressorSettings = { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 };
@@ -18,6 +18,7 @@ export class WebAudioOutput implements AudioOutput {
   private analyser: AnalyserNode | null = null;
   private layers = new Map<AudioLayerId, LayerNodes>();
   private layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
+  private layerEffects = new Map<AudioLayerId, LayerEffect[]>();
   private generation = 0;
   private masterGain = 0.22;
   private muted = false;
@@ -84,15 +85,20 @@ export class WebAudioOutput implements AudioOutput {
     panner.pan.value = initialPan;
     gain.gain.setValueAtTime(fade > 0 ? 0 : initialGain, context.currentTime);
     if (fade > 0) gain.gain.linearRampToValueAtTime(initialGain, context.currentTime + fade);
-    source.connect(filter); filter.connect(gain); gain.connect(panner); panner.connect(this.master!);
+    const effectNodes: AudioNode[] = [], effectOscillators: OscillatorNode[] = [];
+    source.connect(filter);
+    this.connectEffectChain(context, id, filter, gain, this.layerEffects.get(id) ?? [], effectNodes, effectOscillators);
+    gain.connect(panner); panner.connect(this.master!);
     source.onended = () => {
       const current = this.layers.get(id);
       if (current?.generation === generation) { this.layers.delete(id); this.layerEndedHandler?.(id); }
+      this.disconnectEffectChain(effectNodes, effectOscillators);
+      this.disconnectEffectChain(current.effectNodes, current.effectOscillators);
       source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect();
     };
-    this.layers.set(id, { source, filter, gain, panner, generation });
+    this.layers.set(id, { source, filter, gain, panner, effectNodes, effectOscillators, targetGain: initialGain, generation });
     try { source.start(); } catch (error) {
-      this.layers.delete(id); source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); throw error;
+      this.layers.delete(id); this.disconnectEffectChain(effectNodes, effectOscillators); source.disconnect(); filter.disconnect(); gain.disconnect(); panner.disconnect(); throw error;
     }
   }
 
@@ -102,6 +108,7 @@ export class WebAudioOutput implements AudioOutput {
     }
     const layer = this.layers.get(id); if (!layer || !this.context) return;
     const gain = clamp(value, 0, 1), ramp = rampSeconds;
+    layer.targetGain = gain;
     const now = this.context.currentTime; layer.gain.gain.cancelScheduledValues(now);
     layer.gain.gain.setValueAtTime(layer.gain.gain.value, now); layer.gain.gain.linearRampToValueAtTime(gain, now + ramp);
   }
@@ -136,6 +143,148 @@ export class WebAudioOutput implements AudioOutput {
     filter.Q.linearRampToValueAtTime(value.resonanceQ, now + rampSeconds);
   }
   clearLayerFilter(id: AudioLayerId): void { this.layerFilters.delete(id); }
+
+  setLayerEffects(id: AudioLayerId, effects: readonly LayerEffect[]): void {
+    this.validateLayerEffects(effects);
+    const value = effects.map(effect => ({ ...effect }));
+    this.layerEffects.set(id, value);
+    const layer = this.layers.get(id);
+    if (!layer || !this.context) return;
+    const now = this.context.currentTime;
+    layer.gain.gain.cancelScheduledValues(now);
+    layer.gain.gain.setValueAtTime(layer.gain.gain.value, now);
+    layer.gain.gain.linearRampToValueAtTime(0, now + 0.012);
+    layer.filter.disconnect();
+    this.disconnectEffectChain(layer.effectNodes, layer.effectOscillators);
+    layer.effectNodes = [];
+    layer.effectOscillators = [];
+    this.connectEffectChain(this.context, id, layer.filter, layer.gain, value, layer.effectNodes, layer.effectOscillators);
+    layer.gain.gain.setValueAtTime(0, now + 0.014);
+    layer.gain.gain.linearRampToValueAtTime(layer.targetGain, now + 0.04);
+  }
+
+  clearLayerEffects(id: AudioLayerId): void {
+    this.layerEffects.delete(id);
+    this.setLayerEffects(id, []);
+  }
+
+  private validateLayerEffects(effects: readonly LayerEffect[]): void {
+    if (!Array.isArray(effects) || effects.length > 8) throw new RangeError("A layer can contain at most 8 effects.");
+    const ids = new Set<string>();
+    for (const effect of effects) {
+      if (!effect || typeof effect.id !== "string" || !effect.id.trim() || effect.id.length > 64 || ids.has(effect.id))
+        throw new RangeError("Effect IDs must be unique, non-empty strings up to 64 characters.");
+      ids.add(effect.id);
+      if (effect.enabled !== undefined && typeof effect.enabled !== "boolean") throw new TypeError("Effect enabled flag must be boolean.");
+      const check = (value: number, min: number, max: number) => {
+        if (!Number.isFinite(value) || value < min || value > max) throw new RangeError("Invalid effect parameter.");
+      };
+      if (effect.type === "delay") {
+        check(effect.timeSeconds, 0.01, 2); check(effect.feedback, 0, 0.85); check(effect.mix, 0, 1);
+      } else if (effect.type === "chorus") {
+        check(effect.rateHz, 0.05, 8); check(effect.depth, 0, 0.02); check(effect.delayMs, 5, 40);
+      } else if (effect.type === "tremolo") {
+        check(effect.rateHz, 0.05, 20); check(effect.depth, 0, 1);
+      } else if (effect.type === "saturation") {
+        check(effect.amount, 0, 1);
+      } else if (effect.type === "reverb") {
+        check(effect.decaySeconds, 0.1, 8); check(effect.mix, 0, 1);
+      } else throw new RangeError("Unsupported effect type.");
+    }
+  }
+
+  private connectEffectChain(
+    context: AudioContext,
+    id: AudioLayerId,
+    input: AudioNode,
+    output: AudioNode,
+    effects: readonly LayerEffect[],
+    nodes: AudioNode[],
+    oscillators: OscillatorNode[]
+  ): void {
+    let current = input;
+    for (const effect of effects) {
+      if (effect.enabled === false) continue;
+      if (effect.type === "saturation") {
+        const shaper = context.createWaveShaper();
+        const curve = new Float32Array(2048);
+        const drive = 1 + effect.amount * 20;
+        const normalizer = Math.tanh(drive);
+        for (let i = 0; i < curve.length; i++) {
+          const x = (i / (curve.length - 1)) * 2 - 1;
+          curve[i] = Math.tanh(x * drive) / normalizer;
+        }
+        shaper.curve = curve;
+        shaper.oversample = "4x";
+        current.connect(shaper); current = shaper; nodes.push(shaper);
+      } else if (effect.type === "tremolo") {
+        const amp = context.createGain();
+        const lfo = context.createOscillator();
+        const depth = context.createGain();
+        amp.gain.value = 1 - effect.depth / 2;
+        lfo.frequency.value = effect.rateHz;
+        depth.gain.value = effect.depth / 2;
+        lfo.connect(depth); depth.connect(amp.gain); lfo.start();
+        current.connect(amp); current = amp;
+        nodes.push(amp, depth); oscillators.push(lfo);
+      } else if (effect.type === "chorus") {
+        const delay = context.createDelay(0.1);
+        const lfo = context.createOscillator();
+        const depth = context.createGain();
+        delay.delayTime.value = effect.delayMs / 1000;
+        lfo.frequency.value = effect.rateHz;
+        depth.gain.value = effect.depth;
+        lfo.connect(depth); depth.connect(delay.delayTime); lfo.start();
+        current.connect(delay); current = delay;
+        nodes.push(delay, depth); oscillators.push(lfo);
+      } else if (effect.type === "delay") {
+        const groupIn = context.createGain(), groupOut = context.createGain();
+        const delay = context.createDelay(2), feedback = context.createGain();
+        const dry = context.createGain(), wet = context.createGain();
+        delay.delayTime.value = effect.timeSeconds;
+        feedback.gain.value = effect.feedback;
+        dry.gain.value = 1 - effect.mix;
+        wet.gain.value = effect.mix;
+        groupIn.connect(dry); dry.connect(groupOut);
+        groupIn.connect(delay); delay.connect(feedback); feedback.connect(delay);
+        delay.connect(wet); wet.connect(groupOut);
+        current.connect(groupIn); current = groupOut;
+        nodes.push(groupIn, groupOut, delay, feedback, dry, wet);
+      } else if (effect.type === "reverb") {
+        const groupIn = context.createGain(), groupOut = context.createGain();
+        const convolver = context.createConvolver();
+        const dry = context.createGain(), wet = context.createGain();
+        const length = Math.max(1, Math.floor(context.sampleRate * effect.decaySeconds));
+        const impulse = context.createBuffer(2, length, context.sampleRate);
+        for (let channel = 0; channel < 2; channel++) {
+          const data = impulse.getChannelData(channel);
+          for (let i = 0; i < length; i++) {
+            const t = i / length;
+            const noise = Math.sin((i + 1) * (12.9898 + channel * 17.31)) * Math.cos((i + 1) * 78.233);
+            data[i] = noise * Math.pow(1 - t, 2.8);
+          }
+        }
+        convolver.buffer = impulse;
+        dry.gain.value = 1 - effect.mix;
+        wet.gain.value = effect.mix;
+        groupIn.connect(dry); dry.connect(groupOut);
+        groupIn.connect(convolver); convolver.connect(wet); wet.connect(groupOut);
+        current.connect(groupIn); current = groupOut;
+        nodes.push(groupIn, groupOut, convolver, dry, wet);
+      }
+    }
+    current.connect(output);
+  }
+
+  private disconnectEffectChain(nodes: AudioNode[], oscillators: OscillatorNode[]): void {
+    for (const oscillator of oscillators) {
+      try { oscillator.stop(); } catch { /* oscillator may already have stopped */ }
+      oscillator.disconnect();
+    }
+    for (const node of nodes) node.disconnect();
+    nodes.length = 0;
+    oscillators.length = 0;
+  }
 
   scheduleLayerGain(id: AudioLayerId, points: readonly AutomationPoint[]): void {
     this.validateAutomationPoints(points, 0, 1);
@@ -267,9 +416,10 @@ export class WebAudioOutput implements AudioOutput {
     if (this.disposed) return; this.disposed = true;
     for (const layer of this.layers.values()) {
       try { layer.source.stop(); } catch { /* source may already have stopped */ }
+      this.disconnectEffectChain(layer.effectNodes, layer.effectOscillators);
       layer.source.disconnect(); layer.filter.disconnect(); layer.gain.disconnect(); layer.panner.disconnect();
     }
-    this.layers.clear(); this.layerFilters.clear(); if (this.context && this.context.state !== "closed") await this.context.close();
+    this.layers.clear(); this.layerFilters.clear(); this.layerEffects.clear(); if (this.context && this.context.state !== "closed") await this.context.close();
     this.context = null; this.master = null; this.tiltLowShelf = null; this.tiltHighShelf = null;
     this.lowShelf = null; this.midPeak = null; this.highShelf = null; this.limiter = null; this.analyser = null;
   }
