@@ -125,8 +125,8 @@ pub unsafe extern "C" fn t_engine_process_multi(
 ) -> i32 {
     if engine.is_null() || output.is_null() || frames == 0 || frames > MAX_FRAMES || input_count > MAX_LAYERS
         || (input_count > 0 && (layer_ids.is_null() || input_ptrs.is_null())) { return -1; }
-    let ids = slice::from_raw_parts(layer_ids, input_count);
-    let ptrs = slice::from_raw_parts(input_ptrs, input_count);
+    let ids: &[u32] = if input_count == 0 { &[] } else { slice::from_raw_parts(layer_ids, input_count) };
+    let ptrs: &[*const f32] = if input_count == 0 { &[] } else { slice::from_raw_parts(input_ptrs, input_count) };
     let mut inputs: [(u32, &[f32]); MAX_LAYERS] = [(0, &[]); MAX_LAYERS];
     for i in 0..input_count {
         if ptrs[i].is_null() { return -1; }
