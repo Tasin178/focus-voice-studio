@@ -3,6 +3,7 @@ import { T_Engine } from "./T_Engine";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_DURATION_SECONDS = 120;
+const MAX_DECODED_SAMPLES = 8_000_000;
 
 /** Decodes a local audio file to mono PCM; the file is never uploaded. */
 export function AudioFileSourcePanel({ engine }: { engine: T_Engine }) {
@@ -27,12 +28,14 @@ export function AudioFileSourcePanel({ engine }: { engine: T_Engine }) {
       context = new AudioContext();
       const decoded = await context.decodeAudioData(await file.arrayBuffer());
       if (decoded.duration > MAX_DURATION_SECONDS) throw new RangeError("Audio files must be 120 seconds or shorter.");
+      if (decoded.length > MAX_DECODED_SAMPLES) throw new RangeError("The decoded mono audio buffer would exceed the 32 MB PCM limit.");
       if (decoded.sampleRate < 8_000 || decoded.sampleRate > 192_000) throw new RangeError("The decoded sample rate is outside the supported range.");
       const mono = new Float32Array(decoded.length);
       for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
         const data = decoded.getChannelData(channel);
         for (let index = 0; index < mono.length; index++) mono[index] += data[index] / decoded.numberOfChannels;
       }
+      for (let index = 0; index < mono.length; index++) mono[index] = Math.max(-1, Math.min(1, mono[index]));
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 48) || "audio";
       const layerId = "sample-" + safeName + "-" + Date.now();
       await engine.playSamples(layerId, mono, decoded.sampleRate, {
