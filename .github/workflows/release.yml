@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: focus-voice-studio-release-${{ github.ref }}
+  group: focus-voice-studio-release-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
