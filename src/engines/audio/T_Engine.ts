@@ -612,7 +612,8 @@ export class T_Engine {
     const scene = parsed as TEnginePreset;
     this.validatePreset(scene, true);
     const sceneLayers = scene.layers ?? {};
-    for (const id of [...this.layerSources.keys()]) this.removeLayer(id, 0);
+    const existingIds = new Set([...this.layerSources.keys(), ...this.externalReferences.keys(), ...this.layerSettings.keys(), ...this.layerFilters.keys(), ...this.layerEffects.keys()]);
+    for (const id of existingIds) this.removeLayer(id, 0);
     this.applyPreset(scene);
     const restoredLayers: string[] = [];
     const missingExternalAssets: string[] = [];
@@ -667,9 +668,6 @@ export class T_Engine {
     }
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (!id.trim() || id.length > 120 || !settings || typeof settings !== "object") throw new RangeError("Invalid preset layer ID or settings.");
-      if (strict && settings.source?.kind === "procedural") {
-        // Source options are validated above; preflight total restoration memory before mutating state.
-      }
       finiteRange(settings.gain, "layer gain", 0, 1);
       finiteRange(settings.pan, "layer pan", -1, 1);
       if (settings.effects) this.validateLayerEffects(settings.effects);
