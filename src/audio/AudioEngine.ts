@@ -7,6 +7,7 @@ export class AudioEngine {
   private readonly engine = new SoundEngine(new WebAudioOutput(), 48_000);
 
   get isRunning(): boolean { return this.engine.snapshot.activeLayers.length > 0; }
+  get activeLayers(): readonly NoiseColor[] { return this.engine.snapshot.activeLayers as readonly NoiseColor[]; }
 
   async play(color: NoiseColor): Promise<void> { await this.engine.start(color); }
   stop(color: NoiseColor): void { this.engine.stop(color); }
