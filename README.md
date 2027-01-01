@@ -10,7 +10,7 @@ A local-first sound-masking and concentration environment. The app generates adj
 - One shared TypeScript codebase feeds the browser app, Windows desktop shell, and Android shell.
 
 ## Current release line
-**Alpha 0.1.0** is being packaged on the `alpha/0.1.0` branch.
+**`v0.1.0-alpha.1`** is published as an early prerelease. Ongoing development continues on the `alpha/0.1.0` branch.
 
 Each GitHub alpha release contains exactly these three project assets:
 1. `focus-voice-studio.apk` — Android install package (debug-signed for alpha testing).
@@ -27,10 +27,14 @@ A tag-driven GitHub Actions workflow builds all three independently, validates t
 - The standalone HTML is designed to work offline; manual browser/audio smoke testing remains necessary.
 - Brown noise is experimental and should not be described as scientifically superior.
 
-## Research and architecture
+## Product planning, research, and architecture
+- [Long-term product roadmap](docs/product/LONG_TERM_ROADMAP.md)
+- [User journey and market research](docs/research/USER_JOURNEY_AND_MARKET_RESEARCH.md)
 - [Scientific evidence and safety](docs/research/SCIENTIFIC_EVIDENCE.md)
 - [Architecture and engineering plan](docs/architecture/ARCHITECTURE.md)
 - [Module blueprint](docs/architecture/MODULE_BLUEPRINT.md)
+- [Sound engine architecture](docs/architecture/SOUND_ENGINE.md)
+- [Update service architecture](docs/architecture/UPDATE_SERVICE.md)
 - [Alpha scope and acceptance criteria](docs/alpha/ALPHA_SPEC.md)
 - [Alpha release notes](docs/alpha/RELEASE_NOTES.md)
 - [Release asset contract](docs/release/RELEASE_CONTRACT.md)
