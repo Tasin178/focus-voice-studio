@@ -10,6 +10,15 @@ export interface LayerFilterSettings {
   resonanceQ: number;
 }
 
+export type AutomationCurve = "step" | "linear" | "exponential";
+
+export interface AutomationPoint {
+  /** Seconds relative to the AudioContext clock at scheduling time. */
+  timeSeconds: number;
+  value: number;
+  curve?: AutomationCurve;
+}
+
 export interface LayerStartOptions {
   gain?: number;
   fadeInSeconds?: number;
@@ -51,6 +60,9 @@ export interface AudioOutput {
   setLayerPan?(id: AudioLayerId, pan: number, rampSeconds?: number): void;
   /** Persist and apply a per-layer filter; settings may be supplied before playback. */
   setLayerFilter?(id: AudioLayerId, settings: LayerFilterSettings, rampSeconds?: number): void;
+  scheduleLayerGain?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
+  scheduleLayerPan?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
+  cancelLayerAutomation?(id: AudioLayerId): void;
   stopLayer(id: AudioLayerId, fadeOutSeconds?: number): void;
   stopAll(fadeOutSeconds?: number): void;
   setMasterGain(gain: number, rampSeconds?: number): void;
