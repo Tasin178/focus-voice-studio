@@ -141,6 +141,24 @@ export function T_EngineStudio() {
           setCutoff(settings.filter.frequencyHz);
           setResonance(settings.filter.resonanceQ);
         }
+        const importedEffects = settings.effects ?? [];
+        const delay = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "delay" }> => effect.type === "delay");
+        const chorus = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "chorus" }> => effect.type === "chorus");
+        const tremolo = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "tremolo" }> => effect.type === "tremolo");
+        const saturation = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "saturation" }> => effect.type === "saturation");
+        const reverb = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "reverb" }> => effect.type === "reverb");
+        setEffectState(state => ({
+          ...state,
+          delay: !!delay, delayTime: delay?.timeSeconds ?? state.delayTime,
+          delayFeedback: delay?.feedback ?? state.delayFeedback, delayMix: delay?.mix ?? state.delayMix,
+          chorus: !!chorus, chorusRate: chorus?.rateHz ?? state.chorusRate,
+          chorusDepth: chorus?.depth ?? state.chorusDepth, chorusDelay: chorus?.delayMs ?? state.chorusDelay,
+          tremolo: !!tremolo, tremoloRate: tremolo?.rateHz ?? state.tremoloRate,
+          tremoloDepth: tremolo?.depth ?? state.tremoloDepth,
+          saturation: saturation?.amount ?? 0,
+          reverb: !!reverb, reverbDecay: reverb?.decaySeconds ?? state.reverbDecay,
+          reverbMix: reverb?.mix ?? state.reverbMix
+        }));
       }
       setError("");
     } catch (cause) {
