@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { APP_VERSION } from "./app/version";
 import { AudioEngine } from "./audio/AudioEngine";
@@ -17,6 +17,7 @@ function App() {
   const engine = useMemo(() => new AudioEngine(), []);
   const timer = useMemo(() => new FocusTimer(), []);
   const [active, setActive] = useState<NoiseColor[]>([]);
+  const startingLayers = useRef(new Set<NoiseColor>());
   const [volume, setVolume] = useState(22);
   const [minutes, setMinutes] = useState(25);
   const [remaining, setRemaining] = useState(25 * 60_000);
@@ -52,19 +53,25 @@ function App() {
   };
 
   const toggle = async (color: NoiseColor) => {
+    if (startingLayers.current.has(color)) return;
     setError("");
+    if (active.includes(color)) {
+      engine.stop(color);
+      setActive(current => current.filter(item => item !== color));
+      return;
+    }
+    startingLayers.current.add(color);
     try {
-      if (active.includes(color)) {
-        engine.stop(color);
-        setActive(current => current.filter(item => item !== color));
-      } else {
-        await engine.play(color);
-        engine.setLayerGain(color, layerMix[color].gain / 100);
-        engine.setLayerPan(color, layerMix[color].pan / 100);
-        setActive(current => [...current, color]);
-      }
+      await engine.play(color);
+      // A global stop can cancel a layer while AudioContext is resuming.
+      if (!engine.activeLayers.includes(color)) return;
+      engine.setLayerGain(color, layerMix[color].gain / 100);
+      engine.setLayerPan(color, layerMix[color].pan / 100);
+      setActive(current => current.includes(color) ? current : [...current, color]);
     } catch {
       setError("Audio could not start. Try clicking Start again or check your browser audio settings.");
+    } finally {
+      startingLayers.current.delete(color);
     }
   };
 
