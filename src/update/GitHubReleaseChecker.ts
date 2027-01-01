@@ -1,5 +1,7 @@
 import type { GitHubRelease, UpdateCheckResult } from "./types";
 
+const RELEASE_PAGE_PREFIX = "https://github.com/Tasin178/focus-voice-studio/releases/tag/";
+
 const RELEASES_API = "https://api.github.com/repos/Tasin178/focus-voice-studio/releases?per_page=100";
 const VERSION_PATTERN = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 
@@ -80,6 +82,7 @@ export class GitHubReleaseChecker {
     const candidates = releases
       .filter(release => !release.draft && (includePrereleases || !release.prerelease))
       .filter(release => typeof release.tag_name === "string" && parseVersion(release.tag_name))
+      .filter(release => typeof release.html_url === "string" && release.html_url.startsWith(RELEASE_PAGE_PREFIX))
       .sort((a, b) => compareVersions(b.tag_name, a.tag_name));
     const latest = candidates[0];
     if (!latest || compareVersions(latest.tag_name, this.currentVersion) <= 0) {
