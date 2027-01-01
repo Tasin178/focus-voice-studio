@@ -52,7 +52,7 @@ export interface TEnginePreset {
   equalizer?: Partial<AudioEqualizerSettings>;
   compressor?: Partial<AudioCompressorSettings>;
   spectralTiltDbPerOctave?: number;
-  layers?: Record<AudioLayerId, { gain?: number; pan?: number; filter?: LayerFilterSettings; effects?: LayerEffect[]; source?: TEngineSourceDescriptor }>;
+  layers?: Record<AudioLayerId, { gain?: number; pan?: number; muted?: boolean; soloed?: boolean; filter?: LayerFilterSettings; effects?: LayerEffect[]; source?: TEngineSourceDescriptor }>;
 }
 
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
@@ -561,7 +561,7 @@ export class T_Engine {
   createPreset(name = "Custom scene"): TEnginePreset {
     this.assertAlive();
     const layers: NonNullable<TEnginePreset["layers"]> = {};
-    const ids = new Set([...this.layerSettings.keys(), ...this.layerFilters.keys(), ...this.layerEffects.keys(), ...this.externalReferences.keys()]);
+    const ids = new Set([...this.layerSettings.keys(), ...this.layerFilters.keys(), ...this.layerEffects.keys(), ...this.externalReferences.keys(), ...this.mutedLayers, ...(this.soloedLayer ? [this.soloedLayer] : [])]);
     for (const id of ids) {
       const settings = this.layerSettings.get(id);
       const filter = this.layerFilters.get(id);
@@ -569,6 +569,8 @@ export class T_Engine {
       const source = this.layerSources.get(id)?.descriptor ?? (this.externalReferences.has(id) ? { kind: "external-audio" as const, name: this.externalReferences.get(id)! } : undefined);
       layers[id] = {
         ...(settings ? { gain: settings.gain, pan: settings.pan } : {}),
+        ...(this.mutedLayers.has(id) ? { muted: true } : {}),
+        ...(this.soloedLayer === id ? { soloed: true } : {}),
         ...(filter ? { filter: { ...filter } } : {}),
         ...(effects ? { effects: effects.map(effect => ({ ...effect })) } : {}),
         ...(source ? { source: source.kind === "procedural" ? { kind: "procedural", options: { ...source.options } } : { ...source } } : {})
@@ -632,6 +634,7 @@ export class T_Engine {
   applyPreset(preset: TEnginePreset): void {
     this.assertAlive();
     this.validatePreset(preset);
+    this.setSoloLayer(null);
     if (preset.masterGain !== undefined) this.setMasterGain(preset.masterGain);
     if (preset.muted !== undefined) this.setMuted(preset.muted);
     if (preset.equalizer) this.setEqualizer(preset.equalizer);
@@ -640,6 +643,8 @@ export class T_Engine {
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
       if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
+      if (settings.muted !== undefined) this.setLayerMute(id, settings.muted);
+      if (settings.soloed) this.setSoloLayer(id);
       if (settings.filter !== undefined) this.setLayerFilter(id, settings.filter);
       if (settings.effects !== undefined) this.setLayerEffects(id, settings.effects);
     }
@@ -666,8 +671,12 @@ export class T_Engine {
       finiteRange(preset.compressor.attack, "compressor attack", 0.001, 1);
       finiteRange(preset.compressor.release, "compressor release", 0.01, 2);
     }
+    let soloedCount = 0;
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (!id.trim() || id.length > 120 || !settings || typeof settings !== "object") throw new RangeError("Invalid preset layer ID or settings.");
+      if (settings.muted !== undefined && typeof settings.muted !== "boolean") throw new TypeError("Preset layer mute flag must be boolean.");
+      if (settings.soloed !== undefined && typeof settings.soloed !== "boolean") throw new TypeError("Preset layer solo flag must be boolean.");
+      if (settings.soloed) soloedCount++;
       finiteRange(settings.gain, "layer gain", 0, 1);
       finiteRange(settings.pan, "layer pan", -1, 1);
       if (settings.effects) this.validateLayerEffects(settings.effects);
@@ -686,6 +695,7 @@ export class T_Engine {
         }
       }
     }
+    if (soloedCount > 1) throw new RangeError("A scene may solo only one layer.");
     if (strict) {
       const procedural = Object.values(preset.layers ?? {}).filter(settings => settings.source?.kind === "procedural");
       if (procedural.length > this.maxLayers) throw new RangeError("Scene exceeds the engine layer limit.");
