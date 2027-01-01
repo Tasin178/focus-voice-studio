@@ -97,6 +97,9 @@ export class T_Engine {
     this.output.setMasterGain(this.masterGain);
     this.output.setEqualizer?.(this.equalizer);
     this.output.setCompressor?.(this.compressor);
+    this.output.setLayerEndedHandler?.(id => {
+      if (this.active.delete(id)) this.emit({ type: "layer-stopped", id });
+    });
   }
 
   get snapshot(): AudioEngineSnapshot {
@@ -154,6 +157,8 @@ export class T_Engine {
     }
     if (this.active.has(id) || this.pending.has(id)) return;
 
+    assertFinite(options.gain ?? 1, "Layer gain");
+    assertFinite(options.pan ?? 0, "Layer pan");
     const gain = clamp(options.gain ?? 1, 0, 1);
     const pan = clamp(options.pan ?? 0, -1, 1);
     const fadeInSeconds = options.fadeInSeconds ?? this.defaultFadeIn;
@@ -249,6 +254,8 @@ export class T_Engine {
 
   setEqualizer(settings: Partial<AudioEqualizerSettings>, rampSeconds = 0.08): void {
     this.assertAlive();
+    assertFinite(rampSeconds, "rampSeconds");
+    if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
     const next = { ...this.equalizer, ...settings };
     for (const [key, value] of Object.entries(next)) assertFinite(value, key);
     this.equalizer = {

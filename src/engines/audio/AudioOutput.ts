@@ -43,6 +43,7 @@ export interface AudioOutput {
   setEqualizer?(settings: AudioEqualizerSettings, rampSeconds?: number): void;
   setCompressor?(settings: AudioCompressorSettings): void;
   getDiagnostics?(): AudioOutputDiagnostics;
+  setLayerEndedHandler?(handler: (id: AudioLayerId) => void): void;
   resume(): Promise<void>;
   suspend(): Promise<void>;
   dispose(): Promise<void>;

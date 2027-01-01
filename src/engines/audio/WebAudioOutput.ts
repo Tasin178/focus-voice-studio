@@ -40,6 +40,7 @@ export class WebAudioOutput implements AudioOutput {
   private equalizer: AudioEqualizerSettings = { ...DEFAULT_EQUALIZER };
   private compressor: AudioCompressorSettings = { ...DEFAULT_COMPRESSOR };
   private disposed = false;
+  private layerEndedHandler: ((id: AudioLayerId) => void) | null = null;
 
   constructor(private readonly createContext: AudioContextFactory = () => new AudioContext()) {}
 
@@ -91,6 +92,10 @@ export class WebAudioOutput implements AudioOutput {
     if (samples.length === 0 || !Number.isFinite(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000) {
       throw new RangeError("A non-empty audio buffer and valid sample rate are required.");
     }
+    if (!Number.isFinite(options.gain ?? 1) || !Number.isFinite(options.pan ?? 0) ||
+        !Number.isFinite(options.fadeInSeconds ?? 0.8) || (options.fadeInSeconds ?? 0.8) < 0) {
+      throw new RangeError("Layer gain, pan, and fade values must be finite and fade must be non-negative.");
+    }
     const context = await this.ensureContext();
     if (this.disposed) throw new Error("Audio output has been disposed.");
     if (this.layers.has(id)) return;
@@ -118,7 +123,10 @@ export class WebAudioOutput implements AudioOutput {
     panner.connect(this.master!);
     source.onended = () => {
       const current = this.layers.get(id);
-      if (current?.generation === generation) this.layers.delete(id);
+      if (current?.generation === generation) {
+        this.layers.delete(id);
+        this.layerEndedHandler?.(id);
+      }
       source.disconnect();
       gain.disconnect();
       panner.disconnect();
@@ -213,6 +221,10 @@ export class WebAudioOutput implements AudioOutput {
       release: clamp(settings.release, 0.01, 2)
     };
     if (this.limiter) this.configureCompressorNode(this.limiter, this.compressor);
+  }
+
+  setLayerEndedHandler(handler: (id: AudioLayerId) => void): void {
+    this.layerEndedHandler = handler;
   }
 
   getDiagnostics(): AudioOutputDiagnostics {

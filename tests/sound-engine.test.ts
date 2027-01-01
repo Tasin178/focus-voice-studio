@@ -129,6 +129,6 @@ describe("T_Engine advanced reusable runtime", () => {
   it("requires both crossfade layers to be active", async () => {
     const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
     await engine.playSamples("a", new Float32Array(16).fill(0.1), 8000);
-    expect(() => engine.crossfade("a", "b")).toThrow("already active");
+    expect(() => engine.crossfade("a", "b")).toThrow("must already be active");
   });
 });
