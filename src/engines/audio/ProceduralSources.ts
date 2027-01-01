@@ -182,6 +182,13 @@ function limitSourcePeak(samples: Float32Array, ceiling = 0.95): Float32Array {
 }
 
 export function validateProceduralSourceOptions(options: ProceduralSourceOptions): void {
+  const allowedTypes: ProceduralSourceType[] = [
+    "white-noise", "pink-noise", "brown-noise", "blue-noise", "violet-noise",
+    "sine-oscillator", "triangle-oscillator", "square-oscillator", "sawtooth-oscillator",
+    "multi-tone", "am-tone", "frequency-sweep", "harmonic-stack", "pulse-train",
+    "sample-hold", "lowpass-noise"
+  ];
+  if (!allowedTypes.includes(options.type)) throw new RangeError("Unsupported procedural source type.");
   if (!Number.isFinite(options.sampleRate) || options.sampleRate < 8_000 || options.sampleRate > 192_000)
     throw new RangeError("sampleRate must be between 8000 and 192000 Hz.");
   if (!Number.isFinite(options.durationSeconds) || options.durationSeconds <= 0 || options.durationSeconds > 120)
