@@ -1,5 +1,5 @@
 import { createNoiseSamples, type NoiseColor } from "../../audio/noise";
-import { createProceduralSourceSamples, type ProceduralSourceOptions } from "./ProceduralSources";
+import { createProceduralSourceSamples, validateProceduralSourceOptions, type ProceduralSourceOptions } from "./ProceduralSources";
 import type {
   AudioCompressorSettings,
   AudioEngineSnapshot,
@@ -33,6 +33,17 @@ export interface TEnginePlayOptions extends LayerStartOptions {
   durationSeconds?: number;
 }
 
+export type TEngineSourceDescriptor =
+  | { kind: "procedural"; options: Omit<ProceduralSourceOptions, "sampleRate"> }
+  | { kind: "external-audio"; name: string };
+
+interface TEngineLayerSourceRecord {
+  samples: Float32Array;
+  sampleRate: number;
+  options: TEnginePlayOptions;
+  descriptor?: TEngineSourceDescriptor;
+}
+
 export interface TEnginePreset {
   version?: 1;
   name?: string;
@@ -41,7 +52,7 @@ export interface TEnginePreset {
   equalizer?: Partial<AudioEqualizerSettings>;
   compressor?: Partial<AudioCompressorSettings>;
   spectralTiltDbPerOctave?: number;
-  layers?: Record<AudioLayerId, { gain?: number; pan?: number; filter?: LayerFilterSettings; effects?: LayerEffect[] }>;
+  layers?: Record<AudioLayerId, { gain?: number; pan?: number; filter?: LayerFilterSettings; effects?: LayerEffect[]; source?: TEngineSourceDescriptor }>;
 }
 
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
@@ -78,7 +89,7 @@ export class T_Engine {
   private readonly layerSettings = new Map<AudioLayerId, { gain: number; pan: number }>();
   private readonly layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
   private readonly layerEffects = new Map<AudioLayerId, LayerEffect[]>();
-  private readonly layerSources = new Map<AudioLayerId, { samples: Float32Array; sampleRate: number; options: TEnginePlayOptions }>();
+  private readonly layerSources = new Map<AudioLayerId, TEngineLayerSourceRecord>();
   private readonly mutedLayers = new Set<AudioLayerId>();
   private soloedLayer: AudioLayerId | null = null;
   private readonly pending = new Map<AudioLayerId, number>();
@@ -164,12 +175,16 @@ export class T_Engine {
   ): Promise<void> {
     this.assertAlive();
     this.assertLayerCapacity(id, Math.floor(this.sampleRate * options.durationSeconds));
-    const samples = createProceduralSourceSamples({ ...options, sampleRate: this.sampleRate });
-    await this.playSamples(id, samples, this.sampleRate, {
+    const sourceOptions = { ...options };
+    const samples = createProceduralSourceSamples({ ...sourceOptions, sampleRate: this.sampleRate });
+    const starting = this.playSamples(id, samples, this.sampleRate, {
       gain: 1,
       fadeInSeconds: this.defaultFadeIn,
       loop: true
     });
+    const record = this.layerSources.get(id);
+    if (record) record.descriptor = { kind: "procedural", options: sourceOptions };
+    await starting;
   }
 
   async playNoise(color: NoiseColor, options: TEnginePlayOptions = {}): Promise<void> {
@@ -329,6 +344,14 @@ export class T_Engine {
     }
   }
 
+  registerExternalSource(id: AudioLayerId, name: string): void {
+    this.assertAlive();
+    if (!id.trim() || !name.trim() || name.length > 255) throw new RangeError("External source ID and name must be non-empty; name limit is 255 characters.");
+    const record = this.layerSources.get(id);
+    if (!record) throw new Error("The layer must be loaded before registering its external source reference.");
+    record.descriptor = { kind: "external-audio", name };
+  }
+
   setLayerMute(id: AudioLayerId, muted: boolean, rampSeconds = 0.04): void {
     this.assertAlive();
     if (!id.trim() || !Number.isFinite(rampSeconds) || rampSeconds < 0) throw new RangeError("Invalid layer mute target or ramp.");
@@ -359,15 +382,20 @@ export class T_Engine {
     const settings = this.layerSettings.get(sourceId);
     const filter = this.layerFilters.get(sourceId);
     const effects = this.layerEffects.get(sourceId);
+    const descriptor = source.descriptor;
     if (settings) {
       this.setLayerGain(targetId, settings.gain);
       this.setLayerPan(targetId, settings.pan);
     }
     if (filter) this.setLayerFilter(targetId, filter, 0);
     if (effects) this.setLayerEffects(targetId, effects);
-    await this.playSamples(targetId, source.samples, source.sampleRate, {
+    const starting = this.playSamples(targetId, source.samples, source.sampleRate, {
       ...source.options, gain: settings?.gain ?? 1, pan: settings?.pan ?? 0
     });
+    const targetRecord = this.layerSources.get(targetId);
+    if (targetRecord && descriptor) targetRecord.descriptor = descriptor.kind === "procedural"
+      ? { kind: "procedural", options: { ...descriptor.options } } : { ...descriptor };
+    await starting;
   }
 
   async renameLayer(sourceId: AudioLayerId, targetId: AudioLayerId): Promise<void> {
@@ -533,10 +561,12 @@ export class T_Engine {
       const settings = this.layerSettings.get(id);
       const filter = this.layerFilters.get(id);
       const effects = this.layerEffects.get(id);
+      const source = this.layerSources.get(id)?.descriptor;
       layers[id] = {
         ...(settings ? { gain: settings.gain, pan: settings.pan } : {}),
         ...(filter ? { filter: { ...filter } } : {}),
-        ...(effects ? { effects: effects.map(effect => ({ ...effect })) } : {})
+        ...(effects ? { effects: effects.map(effect => ({ ...effect })) } : {}),
+        ...(source ? { source: source.kind === "procedural" ? { kind: "procedural", options: { ...source.options } } : { ...source } } : {})
       };
     }
     return {
@@ -564,6 +594,36 @@ export class T_Engine {
     if ((parsed as { version?: unknown }).version !== 1) throw new RangeError("Preset version 1 is required.");
     this.validatePreset(parsed as TEnginePreset, true);
     this.applyPreset(parsed as TEnginePreset);
+  }
+
+  async importScene(serialized: string): Promise<{ restoredLayers: string[]; missingExternalAssets: string[] }> {
+    this.assertAlive();
+    if (typeof serialized !== "string" || serialized.length > 65_536) throw new RangeError("Scene must be a JSON string no larger than 64 KiB.");
+    let parsed: unknown;
+    try { parsed = JSON.parse(serialized); } catch { throw new TypeError("Scene is not valid JSON."); }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || (parsed as { version?: unknown }).version !== 1) {
+      throw new RangeError("A version-1 scene object is required.");
+    }
+    const scene = parsed as TEnginePreset;
+    this.validatePreset(scene, true);
+    const sceneLayers = scene.layers ?? {};
+    const wantedIds = new Set(Object.keys(sceneLayers));
+    for (const id of [...this.layerSources.keys()]) {
+      if (!wantedIds.has(id)) this.removeLayer(id, 0);
+      else this.stop(id, 0);
+    }
+    this.applyPreset(scene);
+    const restoredLayers: string[] = [];
+    const missingExternalAssets: string[] = [];
+    for (const [id, settings] of Object.entries(sceneLayers)) {
+      if (settings.source?.kind === "procedural") {
+        await this.playProceduralSource(id, settings.source.options);
+        restoredLayers.push(id);
+      } else if (settings.source?.kind === "external-audio") {
+        missingExternalAssets.push(settings.source.name);
+      }
+    }
+    return { restoredLayers, missingExternalAssets };
   }
 
   applyPreset(preset: TEnginePreset): void {
@@ -608,6 +668,12 @@ export class T_Engine {
       finiteRange(settings.gain, "layer gain", 0, 1);
       finiteRange(settings.pan, "layer pan", -1, 1);
       if (settings.effects) this.validateLayerEffects(settings.effects);
+      if (settings.source) {
+        if (settings.source.kind === "procedural") validateProceduralSourceOptions({ ...settings.source.options, sampleRate: this.sampleRate });
+        else if (settings.source.kind !== "external-audio" || typeof settings.source.name !== "string" || !settings.source.name.trim() || settings.source.name.length > 255) {
+          throw new RangeError("Invalid external audio source reference.");
+        }
+      }
       if (settings.filter) {
         const filter = settings.filter;
         if (!["lowpass", "highpass", "bandpass", "notch", "allpass"].includes(filter.type) ||
