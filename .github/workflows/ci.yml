@@ -2,7 +2,7 @@ name: Alpha CI
 on:
   pull_request:
   push:
-    branches: [main, testing]
+    branches: [main, testing, "work/**"]
 permissions:
   contents: read
 
@@ -14,10 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
           node-version: 26
       - run: npm ci
+      - name: Test platform-independent T_Engine DSP core
+        run: cargo test --manifest-path src-tauri/crates/t-engine-core/Cargo.toml
       - run: npm run typecheck
       - run: node --check scripts/set-android-version.mjs
       - run: npm test
@@ -58,8 +61,7 @@ jobs:
           test -d "$ANDROID_HOME/platforms/android-37.0"
           ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
       - name: Install dependencies
-        run: |
-          npm ci
+        run: npm ci
       - name: Build and sync Android app
         run: |
           npm run build
@@ -88,10 +90,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-      - uses: dtolnay/rust-toolchain@stable
       - name: Install dependencies
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
@@ -111,4 +113,3 @@ jobs:
           name: focus-voice-studio-windows-alpha-check
           path: out/focus-voice-studio.exe
           if-no-files-found: error
-          retention-days: 7
