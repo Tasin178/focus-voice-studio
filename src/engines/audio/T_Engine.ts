@@ -64,6 +64,8 @@ export class T_Engine {
   private readonly defaultFadeOut: number;
   private readonly generator: NoiseGenerator;
   private readonly active = new Map<AudioLayerId, { gain: number; pan: number }>();
+  /** Persistent per-layer defaults let presets configure layers before playback. */
+  private readonly layerSettings = new Map<AudioLayerId, { gain: number; pan: number }>();
   private readonly pending = new Map<AudioLayerId, number>();
   private readonly cancelled = new Set<number>();
   private readonly listeners = new Set<(event: TEngineEvent) => void>();
@@ -160,10 +162,11 @@ export class T_Engine {
     }
     if (this.active.has(id) || this.pending.has(id)) return;
 
-    assertFinite(options.gain ?? 1, "Layer gain");
-    assertFinite(options.pan ?? 0, "Layer pan");
-    const gain = clamp(options.gain ?? 1, 0, 1);
-    const pan = clamp(options.pan ?? 0, -1, 1);
+    const saved = this.layerSettings.get(id);
+    assertFinite(options.gain ?? saved?.gain ?? 1, "Layer gain");
+    assertFinite(options.pan ?? saved?.pan ?? 0, "Layer pan");
+    const gain = clamp(options.gain ?? saved?.gain ?? 1, 0, 1);
+    const pan = clamp(options.pan ?? saved?.pan ?? 0, -1, 1);
     const fadeInSeconds = options.fadeInSeconds ?? this.defaultFadeIn;
     if (!Number.isFinite(fadeInSeconds) || fadeInSeconds < 0) {
       throw new RangeError("fadeInSeconds must be finite and non-negative.");
@@ -180,6 +183,7 @@ export class T_Engine {
         return;
       }
       this.active.set(id, { gain, pan });
+      this.layerSettings.set(id, { gain, pan });
       this.emit({ type: "layer-started", id });
     } finally {
       if (this.pending.get(id) === token) this.pending.delete(id);
@@ -220,8 +224,10 @@ export class T_Engine {
     assertFinite(rampSeconds, "rampSeconds");
     if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
     const value = clamp(gain, 0, 1);
-    const state = this.active.get(id);
-    if (state) state.gain = value;
+    const state = this.active.get(id) ?? this.layerSettings.get(id) ?? { gain: 1, pan: 0 };
+    state.gain = value;
+    this.layerSettings.set(id, state);
+    if (this.active.has(id)) this.active.set(id, state);
     this.output.setLayerGain(id, value, rampSeconds);
     this.emit({ type: "settings-changed" });
   }
@@ -232,8 +238,10 @@ export class T_Engine {
     assertFinite(rampSeconds, "rampSeconds");
     if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
     const value = clamp(pan, -1, 1);
-    const state = this.active.get(id);
-    if (state) state.pan = value;
+    const state = this.active.get(id) ?? this.layerSettings.get(id) ?? { gain: 1, pan: 0 };
+    state.pan = value;
+    this.layerSettings.set(id, state);
+    if (this.active.has(id)) this.active.set(id, state);
     this.output.setLayerPan?.(id, value, rampSeconds);
     this.emit({ type: "settings-changed" });
   }
@@ -336,6 +344,7 @@ export class T_Engine {
     this.disposed = true;
     for (const token of this.pending.values()) this.cancelled.add(token);
     this.active.clear();
+    this.layerSettings.clear();
     await this.output.dispose();
     this.emit({ type: "disposed" });
     this.listeners.clear();
