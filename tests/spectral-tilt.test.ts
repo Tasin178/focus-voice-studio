@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { T_Engine } from "../src/engines/audio/T_Engine";
 import type { AudioOutput } from "../src/engines/audio/AudioOutput";
 
-function createOutput(): AudioOutput & { setSpectralTilt: ReturnType<typeof vi.fn> } {
+type SpectralTiltSpy = (dbPerOctave: number, rampSeconds?: number) => void;
+
+function createOutput(): AudioOutput & { setSpectralTilt: ReturnType<typeof vi.fn<SpectralTiltSpy>> } {
   return {
     startLayer: vi.fn(async () => {}),
     setLayerGain: vi.fn(),
@@ -11,7 +13,7 @@ function createOutput(): AudioOutput & { setSpectralTilt: ReturnType<typeof vi.f
     setMasterGain: vi.fn(),
     setMuted: vi.fn(),
     setEqualizer: vi.fn(),
-    setSpectralTilt: vi.fn(),
+    setSpectralTilt: vi.fn<SpectralTiltSpy>(),
     setCompressor: vi.fn(),
     resume: vi.fn(async () => {}),
     suspend: vi.fn(async () => {}),
