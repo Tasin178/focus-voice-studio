@@ -24,8 +24,15 @@ export class AudioEngine {
   async play(color: NoiseColor): Promise<void> {
     const context = await this.ensureContext();
     if (this.sources.has(color)) return;
+
     const buffer = context.createBuffer(1, context.sampleRate * 4, context.sampleRate);
-    buffer.copyToChannel(createNoiseSamples({ sampleRate: context.sampleRate, seconds: 4, color }), 0);
+    const samples = createNoiseSamples({ sampleRate: context.sampleRate, seconds: 4, color });
+    // Web Audio expects an ArrayBuffer-backed typed array. Copy to avoid
+    // TypeScript 7's broader ArrayBufferLike return type from the generator.
+    const channelData = new Float32Array(buffer.length);
+    channelData.set(samples);
+    buffer.copyToChannel(channelData, 0);
+
     const source = context.createBufferSource();
     const gain = context.createGain();
     source.buffer = buffer;
