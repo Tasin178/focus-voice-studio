@@ -24,8 +24,8 @@ jobs:
         run: rustup target add wasm32-unknown-unknown
       - name: Verify T_Engine Rust core and WASM adapter
         run: |
-          cargo fmt --manifest-path engine/t_engine_core/Cargo.toml
-          cargo fmt --manifest-path engine/t_engine_wasm/Cargo.toml
+          cargo fmt --manifest-path engine/t_engine_core/Cargo.toml -- --check
+          cargo fmt --manifest-path engine/t_engine_wasm/Cargo.toml -- --check
           cargo clippy --manifest-path engine/t_engine_core/Cargo.toml --all-targets -- -D warnings
           cargo test --manifest-path engine/t_engine_core/Cargo.toml
           cargo test --manifest-path engine/t_engine_wasm/Cargo.toml
