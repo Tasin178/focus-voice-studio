@@ -7,5 +7,5 @@ coverage/
 .env.*
 !.env.example
 src-tauri/target/
-android/.gradle/
-android/**/build/
+/android/
+/src-tauri/target/
