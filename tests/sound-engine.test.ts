@@ -143,6 +143,23 @@ describe("T_Engine advanced reusable runtime", () => {
     });
   });
 
+  it("survives repeated start, stop and remove cycles without retaining stale PCM", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000, maxLayers: 4, maxRetainedSamples: 4096 });
+    const samples = new Float32Array(64).fill(0.05);
+    for (let cycle = 0; cycle < 50; cycle++) {
+      const id = "soak.layer." + cycle;
+      await engine.playSamples(id, samples, 8000);
+      expect(engine.snapshot.activeLayers).toContain(id);
+      engine.removeLayer(id, 0);
+      expect(engine.snapshot.activeLayers).not.toContain(id);
+    }
+    expect(engine.layerOrder).toEqual([]);
+    expect(engine.retainedSampleCount).toBe(0);
+    expect(output.startLayer).toHaveBeenCalledTimes(50);
+    expect(output.stopLayer).toHaveBeenCalledTimes(50);
+  });
+
   it("restores procedural source layers and reports external assets in scene imports", async () => {
     const first = new T_Engine(createOutput(), { sampleRate: 8000 });
     await first.playProceduralSource("procedural.pad", {
