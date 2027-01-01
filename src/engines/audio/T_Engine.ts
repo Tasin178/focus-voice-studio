@@ -361,6 +361,7 @@ export class T_Engine {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new TypeError("Preset must be a JSON object.");
     }
+    if ((parsed as { version?: unknown }).version !== 1) throw new RangeError("Preset version 1 is required.");
     this.validatePreset(parsed as TEnginePreset, true);
     this.applyPreset(parsed as TEnginePreset);
   }
