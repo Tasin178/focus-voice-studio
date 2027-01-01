@@ -10,8 +10,10 @@ The build script places the generated module at src/engines/audio/t_engine_wasm_
 
 ## Current scope and boundaries
 
-- The adapter currently exposes a single pass-through layer into a stereo master bus. It proves the WASM memory/AudioWorklet boundary, not full UI feature parity.
-- The Rust graph already supports multiple layers, buses, sends, inserts and sample-clock gain/pan automation; expanding the FFI contract is the next adapter step.
+- The C ABI exposes graph construction descriptors for up to 64 layers, 32 buses, 128 sends and 1024 shared processor descriptors; processor kinds are gain, low-pass, high-pass, soft clip and delay.
+- `t_engine_process_multi` accepts one mono input pointer per layer and emits interleaved stereo. `t_engine_schedule` and `t_engine_cancel_automation` expose sample-clock gain/pan automation.
+- The legacy single-layer entry points remain for compatibility. Native Rust tests exercise the exported multi-layer ABI and automation path.
+- The current AudioWorklet host still calls the legacy single-layer entry point; it has not yet been wired to configure graph descriptors or route multiple Web Audio inputs. This is an exposed ABI, not a completed browser graph integration.
 - Unsafe C ABI code is isolated here. Core DSP remains forbid-unsafe-code.
 - AudioWorklet requires a secure context (HTTPS or localhost).
 - Browser lifecycle and screen-off playback remain host constraints; this adapter does not promise background playback.
