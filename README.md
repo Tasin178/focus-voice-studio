@@ -10,7 +10,7 @@ A local-first sound-masking and concentration environment. The app generates adj
 - Shared TypeScript core, with web/PWA, Windows installer (.exe), and Android APK/AAB targets.
 
 ## Current phase
-**Pre-alpha research and specification are complete. Coding has not started.**
+**Alpha 0.1.0 implementation is underway** on the `alpha/0.1.0` branch. The first web/standalone sound studio scaffold and initial tests are in place; build and runtime validation are still pending.
 
 - [Scientific evidence and safety](docs/research/SCIENTIFIC_EVIDENCE.md)
 - [Architecture and engineering plan](docs/architecture/ARCHITECTURE.md)
