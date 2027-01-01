@@ -135,6 +135,8 @@ export class WebAudioOutput implements AudioOutput {
     filter.Q.setValueAtTime(filter.Q.value, now);
     filter.Q.linearRampToValueAtTime(value.resonanceQ, now + rampSeconds);
   }
+  clearLayerFilter(id: AudioLayerId): void { this.layerFilters.delete(id); }
+
   scheduleLayerGain(id: AudioLayerId, points: readonly AutomationPoint[]): void {
     this.validateAutomationPoints(points, 0, 1);
     const layer = this.layers.get(id);
