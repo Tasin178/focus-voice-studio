@@ -249,6 +249,14 @@ export function T_EngineStudio() {
     </section>
     <section className="te-panel te-diagnostics">
       <div className="te-section-title"><div><small>04 / RUNTIME</small><h2>Diagnostics</h2></div><span className="te-chip">LIVE</span></div>
+      <div className="te-meter-readouts">
+        <div><small>OUTPUT PEAK</small><strong>{diagnostics.peakLevel === undefined ? "—" : (diagnostics.peakLevel * 100).toFixed(1) + "%"}</strong></div>
+        <div><small>OUTPUT RMS</small><strong>{diagnostics.rmsLevel === undefined ? "—" : (diagnostics.rmsLevel * 100).toFixed(1) + "%"}</strong></div>
+      </div>
+      <div className="te-spectrum" role="img" aria-label="Live 24-band master output spectrum">
+        {(diagnostics.spectrum ?? []).map((value, index) => <span key={index} style={{ height: Math.max(2, value * 100) + "%" }} />)}
+      </div>
+      {!diagnostics.spectrum && <p className="te-disclaimer">Start audio playback to inspect the live spectrum. Meter values are digital signal levels, not calibrated sound pressure levels.</p>}
       <div className="te-stats">
         <div><small>OUTPUT STATE</small><strong>{diagnostics.state}</strong></div>
         <div><small>SAMPLE RATE</small><strong>{diagnostics.sampleRate ? diagnostics.sampleRate.toLocaleString() + " Hz" : "Not started"}</strong></div>
