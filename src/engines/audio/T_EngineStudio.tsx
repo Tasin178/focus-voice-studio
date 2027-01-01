@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { T_Engine } from "./T_Engine";
 import { WebAudioOutput } from "./WebAudioOutput";
 import { TonalSourcePanel } from "./TonalSourcePanel";
-import type { AudioEngineSnapshot, AudioOutputDiagnostics } from "./AudioOutput";
+import type { AudioEngineSnapshot, AudioOutputDiagnostics, LayerFilterType } from "./AudioOutput";
 import type { NoiseColor } from "../../audio/noise";
 import "./T_EngineStudio.css";
 
@@ -24,6 +24,9 @@ export function T_EngineStudio() {
   const [selectedLayer, setSelectedLayer] = useState<NoiseColor>("pink");
   const [layerGain, setLayerGain] = useState(100);
   const [pan, setPan] = useState(0);
+  const [filterType, setFilterType] = useState<LayerFilterType>("lowpass");
+  const [cutoff, setCutoff] = useState(4_000);
+  const [resonance, setResonance] = useState(0.707);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -84,8 +87,8 @@ export function T_EngineStudio() {
       </div>
       <div className="te-control-grid">
         <label>Selected layer
-          <select value={selectedLayer} onChange={event => setSelectedLayer(event.target.value as NoiseColor)}>
-            {COLORS.map(color => <option value={color} key={color}>{color}</option>)}
+          <select value={selectedLayer} onChange={event => setSelectedLayer(event.target.value)}>
+            {COLORS.map(color => <option value={color} key={color}>{color}</option>)}\n            <option value="user-tone">user-tone</option>
           </select>
         </label>
         <label>Layer gain <output>{layerGain}%</output>
@@ -111,7 +114,31 @@ export function T_EngineStudio() {
       </div>
     </section>
 
-    <TonalSourcePanel engine={engine} />
+    <TonalSourcePanel engine={engine} />\n\n    <section className="te-panel">
+      <div className="te-section-title"><div><small>01C / PER-LAYER PROCESSING</small><h2>Filter designer</h2></div><span className="te-chip">LIVE DSP</span></div>
+      <p className="te-generator-note">A real Web Audio filter is inserted into the selected layer's signal path. Set it before playback or change it while the layer is running.</p>
+      <div className="te-control-grid">
+        <label>Target layer
+          <select value={selectedLayer} onChange={event => setSelectedLayer(event.target.value)}>
+            {COLORS.map(color => <option value={color} key={color}>{color} noise</option>)}
+            <option value="user-tone">User tone</option>
+          </select>
+        </label>
+        <label>Filter type
+          <select value={filterType} onChange={event => { const value = event.target.value as LayerFilterType; setFilterType(value); engine.setLayerFilter(selectedLayer, { type: value, frequencyHz: cutoff, resonanceQ: resonance }, ramp / 1000); }}>
+            <option value="lowpass">Low-pass</option><option value="highpass">High-pass</option><option value="bandpass">Band-pass</option><option value="notch">Notch</option><option value="allpass">All-pass</option>
+          </select>
+        </label>
+        <label>Cutoff / center <output>{cutoff.toLocaleString()} Hz</output>
+          <input type="range" min="20" max="20000" step="10" value={cutoff} onChange={event => { const value = Number(event.target.value); setCutoff(value); engine.setLayerFilter(selectedLayer, { type: filterType, frequencyHz: value, resonanceQ: resonance }, ramp / 1000); }} />
+        </label>
+        <label>Resonance Q <output>{resonance.toFixed(2)}</output>
+          <input type="range" min="0.1" max="24" step="0.01" value={resonance} onChange={event => { const value = Number(event.target.value); setResonance(value); engine.setLayerFilter(selectedLayer, { type: filterType, frequencyHz: cutoff, resonanceQ: value }, ramp / 1000); }} />
+        </label>
+      </div>
+    </section>
+
+
 
     <section className="te-panel">
       <div className="te-section-title"><div><small>02 / MASTER BUS</small><h2>Output and EQ</h2></div><button onClick={() => engine.setMuted(!snapshot.muted)}>{snapshot.muted ? "Unmute" : "Mute"}</button></div>
