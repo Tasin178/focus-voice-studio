@@ -32,6 +32,7 @@ export interface TEnginePreset {
   muted?: boolean;
   equalizer?: Partial<AudioEqualizerSettings>;
   compressor?: Partial<AudioCompressorSettings>;
+  spectralTiltDbPerOctave?: number;
   layers?: Record<AudioLayerId, { gain?: number; pan?: number }>;
 }
 
@@ -71,6 +72,7 @@ export class T_Engine {
   private muted = false;
   private equalizer: AudioEqualizerSettings = { ...DEFAULT_EQUALIZER };
   private compressor: AudioCompressorSettings = { ...DEFAULT_COMPRESSOR };
+  private spectralTiltDbPerOctave = 0;
   private disposed = false;
 
   constructor(private readonly output: AudioOutput, options: TEngineOptions = {}) {
@@ -96,6 +98,7 @@ export class T_Engine {
     this.masterGain = clamp(this.masterGain, 0, this.maxMasterGain);
     this.output.setMasterGain(this.masterGain);
     this.output.setEqualizer?.(this.equalizer);
+    this.output.setSpectralTilt?.(0);
     this.output.setCompressor?.(this.compressor);
     this.output.setLayerEndedHandler?.(id => {
       if (this.active.delete(id)) this.emit({ type: "layer-stopped", id });
@@ -267,6 +270,30 @@ export class T_Engine {
     this.emit({ type: "settings-changed" });
   }
 
+  /** Positive values brighten the upper spectrum; negative values darken it. Range: ±6 dB/octave. */
+  setSpectralTilt(dbPerOctave: number, rampSeconds = 0.12): void {
+    this.assertAlive();
+    assertFinite(dbPerOctave, "dbPerOctave");
+    assertFinite(rampSeconds, "rampSeconds");
+    if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
+    this.spectralTiltDbPerOctave = clamp(dbPerOctave, -6, 6);
+    this.output.setSpectralTilt?.(this.spectralTiltDbPerOctave, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  applyPreset(preset: TEnginePreset): void {
+    this.assertAlive();
+    if (preset.masterGain !== undefined) this.setMasterGain(preset.masterGain);
+    if (preset.muted !== undefined) this.setMuted(preset.muted);
+    if (preset.equalizer) this.setEqualizer(preset.equalizer);
+    if (preset.compressor) this.setCompressor(preset.compressor);
+    if (preset.spectralTiltDbPerOctave !== undefined) this.setSpectralTilt(preset.spectralTiltDbPerOctave);
+    for (const [id, settings] of Object.entries(preset.layers ?? {})) {
+      if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
+      if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
+    }
+  }
+
   setCompressor(settings: Partial<AudioCompressorSettings>): void {
     this.assertAlive();
     const next = { ...this.compressor, ...settings };
@@ -280,18 +307,6 @@ export class T_Engine {
     };
     this.output.setCompressor?.(this.compressor);
     this.emit({ type: "settings-changed" });
-  }
-
-  applyPreset(preset: TEnginePreset): void {
-    this.assertAlive();
-    if (preset.masterGain !== undefined) this.setMasterGain(preset.masterGain);
-    if (preset.muted !== undefined) this.setMuted(preset.muted);
-    if (preset.equalizer) this.setEqualizer(preset.equalizer);
-    if (preset.compressor) this.setCompressor(preset.compressor);
-    for (const [id, settings] of Object.entries(preset.layers ?? {})) {
-      if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
-      if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
-    }
   }
 
   crossfade(from: AudioLayerId, to: AudioLayerId, seconds = 1): void {
