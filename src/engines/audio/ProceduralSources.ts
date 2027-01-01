@@ -181,7 +181,7 @@ function limitSourcePeak(samples: Float32Array, ceiling = 0.95): Float32Array {
   return samples;
 }
 
-function validateProceduralOptions(options: ProceduralSourceOptions): void {
+export function validateProceduralSourceOptions(options: ProceduralSourceOptions): void {
   if (!Number.isFinite(options.sampleRate) || options.sampleRate < 8_000 || options.sampleRate > 192_000)
     throw new RangeError("sampleRate must be between 8000 and 192000 Hz.");
   if (!Number.isFinite(options.durationSeconds) || options.durationSeconds <= 0 || options.durationSeconds > 120)
@@ -207,7 +207,7 @@ function validateProceduralOptions(options: ProceduralSourceOptions): void {
 
 /** Generate a built-in source as PCM. These are sound-design primitives, not efficacy claims. */
 export function createProceduralSourceSamples(options: ProceduralSourceOptions): Float32Array {
-  validateProceduralOptions(options);
+  validateProceduralSourceOptions(options);
   const { sampleRate, durationSeconds, type } = options;
   const count = Math.floor(sampleRate * durationSeconds);
   const amplitude = options.amplitude ?? 0.18;
