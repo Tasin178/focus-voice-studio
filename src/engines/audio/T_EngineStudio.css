@@ -49,3 +49,5 @@ button, input, select { font: inherit; }
 .te-tilt-control { margin-top: 22px; }
 .te-tilt-control small { color: #8d9c92; font-size: 11px; line-height: 1.5; }
 @media (max-width: 680px) { .te-sources, .te-control-grid, .te-eq-grid, .te-stats { grid-template-columns: 1fr; } .te-panel { padding: 17px; } .te-footer { flex-direction: column; } }
+
+.te-meter-readouts{display:flex;gap:12px;margin:18px 0}.te-meter-readouts>div{display:flex;flex-direction:column;gap:6px;min-width:120px;padding:12px 14px;border:1px solid #293b30;border-radius:10px;background:#111915}.te-meter-readouts small{font:10px ui-monospace,monospace;letter-spacing:.1em;color:#a7c7ae}.te-meter-readouts strong{font:600 18px ui-monospace,monospace}.te-spectrum{height:110px;display:flex;align-items:flex-end;gap:4px;padding:10px 12px;border:1px solid #293b30;border-radius:10px;background:repeating-linear-gradient(to top,#111915 0,#111915 24%,#1b2820 25%,#111915 26%)}.te-spectrum span{flex:1;min-width:2px;border-radius:3px 3px 0 0;background:linear-gradient(to top,#658b70,#b2d8b2);transition:height .18s ease}
