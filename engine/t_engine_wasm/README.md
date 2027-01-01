@@ -1,6 +1,6 @@
 # T_Engine WebAssembly adapter
 
-This crate is a narrow unsafe FFI boundary around the safe, platform-neutral t_engine_core. It exports a mono-input/stereo-output graph instance for the browser AudioWorklet host. The JavaScript host allocates PCM buffers once; t_engine_process reuses the prebuilt graph and buffers.
+This crate is a narrow unsafe FFI boundary around the safe, platform-neutral t_engine_core. It exports a configurable multi-layer graph instance for the browser AudioWorklet host. The JavaScript host builds bounded layer, bus, send and processor descriptors before playback, then allocates reusable PCM and pointer buffers for block processing.
 
 ## Build
 
@@ -13,7 +13,9 @@ The build script places the generated module at src/engines/audio/t_engine_wasm_
 - The C ABI exposes graph construction descriptors for up to 64 layers, 32 buses, 128 sends and 1024 shared processor descriptors; processor kinds are gain, low-pass, high-pass, soft clip and delay.
 - `t_engine_process_multi` accepts one mono input pointer per layer and emits interleaved stereo. `t_engine_schedule` and `t_engine_cancel_automation` expose sample-clock gain/pan automation.
 - The legacy single-layer entry points remain for compatibility. Native Rust tests exercise the exported multi-layer ABI and automation path.
-- The current AudioWorklet host still calls the legacy single-layer entry point; it has not yet been wired to configure graph descriptors or route multiple Web Audio inputs. This is an exposed ABI, not a completed browser graph integration.
+- The AudioWorklet host configures the graph ABI and exposes one Web Audio input per layer. It copies each input into preallocated WASM memory and calls `t_engine_process_multi` for interleaved stereo output; the legacy single-layer entry points remain for compatibility.
+- `WasmAudioWorkletAdapter` loads the embedded WASM data URL on the main thread and passes the bytes to the worklet. The worklet does not rely on `fetch`, which is not available in all AudioWorkletGlobalScope implementations.
+- CI opens the generated T_Engine standalone HTML with `file://` in headless Chromium while HTTP(S) requests are blocked. It starts two independent oscillator layers through a graph containing buses, a send and layer processors, then asserts measurable output (`RMS > 0.0001`).
 - Unsafe C ABI code is isolated here. Core DSP remains forbid-unsafe-code.
 - AudioWorklet requires a secure context (HTTPS or localhost).
 - Browser lifecycle and screen-off playback remain host constraints; this adapter does not promise background playback.

@@ -1,6 +1,6 @@
 # T_Engine Rust migration
 
-**Status: In progress — Rust graph implemented; browser WASM/AudioWorklet proof-of-concept added. Production cutover remains blocked on full graph bindings, parity and runtime validation.** This migration is incremental. It does
+**Status: In progress — Rust graph is exposed through the WASM ABI and connected to a multi-input AudioWorklet; offline standalone multi-layer playback is exercised in Chromium CI. Production cutover remains blocked on parity, performance, lifecycle and native-adapter validation.** This migration is incremental. It does
 not remove the TypeScript implementation or change the release baseline until the
 Rust implementation has parity evidence and working host adapters.
 
@@ -35,9 +35,9 @@ Focus Voice UI (React / TypeScript)
    vectors with explicit float tolerances; document intentional algorithm differences.
 3. **Runtime graph:** layers, gain/pan, filters, inserts, buses, sends, graph validation,
    automation and diagnostics in platform-neutral Rust modules.
-4. **Browser adapter:** compile core for WebAssembly and connect processing through an
-   AudioWorklet. The self-contained HTML build must embed all required WASM bytes and
-   must continue to work offline.
+4. **Browser adapter:** compile core for WebAssembly and connect the complete bounded
+   graph through a multi-input AudioWorklet. The self-contained HTML build embeds the
+   WASM bytes and worklet source and is exercised offline in a real browser.
 5. **Native adapters:** Windows device output and Android native foreground playback
    service. Browser/WebView audio must not be described as guaranteed background audio.
 6. **Cutover:** switch clients only after parity, latency, CPU, lifecycle, soak and
@@ -65,6 +65,8 @@ Focus Voice UI (React / TypeScript)
 - [x] Validated Rust graph baseline with routing, inserts, sends and automation tests.
 - [x] WASM adapter compiles in CI; T_Engine standalone bundle includes inline WASM and AudioWorklet source.
 - [ ] Cross-language golden-vector parity with TypeScript.
-- [ ] Expand WASM FFI to configure all layers, buses, sends, processors and automation; run browser AudioWorklet integration tests.
-- [ ] Prove offline standalone operation in an actual browser with network disabled.
+- [x] Expand WASM FFI to configure layers, buses, sends, processor chains and sample-clock automation.
+- [x] Connect multiple independent Web Audio inputs to the Rust graph through AudioWorklet.
+- [x] Prove multi-layer output from the self-contained T_Engine HTML in Chromium using `file://` with HTTP(S) blocked.
+- [ ] Cross-language golden-vector parity with TypeScript.
 - [ ] Native audio adapters.
