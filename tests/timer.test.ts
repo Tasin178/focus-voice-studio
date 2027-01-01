@@ -11,6 +11,20 @@ describe("FocusTimer", () => {
     timer.start(50_000);
     expect(timer.tick(95_000).status).toBe("completed");
   });
+  it("marks the session complete when pause races with the deadline", () => {
+    const timer = new FocusTimer();
+    timer.configure(1);
+    timer.start(10_000);
+    expect(timer.pause(70_000).status).toBe("completed");
+    expect(timer.state.remainingMs).toBe(0);
+  });
+
+  it("rejects non-finite clock values", () => {
+    const timer = new FocusTimer();
+    expect(() => timer.start(Number.NaN)).toThrow(RangeError);
+    expect(() => timer.tick(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+  });
+
   it("resets to the configured duration", () => {
     const timer = new FocusTimer();
     timer.configure(50);
