@@ -1,11 +1,13 @@
 # Alpha Specification
 
-Status: pre-alpha plan. No application code has been written yet.
+Status: Alpha 0.1.0 implementation. Native packaging scaffolds and CI release jobs are present; device install and audio QA remain outstanding.
 
 ## 1. Alpha promise
+
 A fast, attractive, local-first sound environment that generates accurately characterized noise, offers comfortable user control, and works offline. It does not claim universal focus improvement or noise cancellation.
 
 ## 2. P0 scope
+
 ### Sound
 - White noise and pink noise.
 - Brown noise clearly marked experimental.
@@ -36,15 +38,21 @@ A fast, attractive, local-first sound environment that generates accurately char
 - Local open in Chrome and Edge tested with network disabled.
 - Browser speech synthesis optional and capability-dependent.
 
-## 3. P1 after P0 stability
-Nature/rain assets with verified licenses; speech-shaped natural masker experiment; personal A/B comparison; session stats; PWA installation; Windows Tauri and Android Capacitor packaging proof-of-concept.
+## 3. Platform packaging
 
-The Windows .exe and Android APK are required project deliverables, but should follow shared-core validation. Android background playback must be native Media3, not assumed WebView audio.
+Every published release must contain exactly one Android APK, one Windows EXE installer, and one standalone self-contained HTML file. The packaging workflow builds these on platform-specific runners, validates the outputs, and publishes only when all three platform builds succeed.
+
+- Windows uses Tauri 2 with the NSIS setup target.
+- Android uses Capacitor 9 and currently produces an installable debug-signed alpha APK.
+- The Android wrapper does not yet include native Media3 background playback, media notification controls, or validated screen-locked playback.
+- Windows signing and a durable Android release keystore are not yet configured; no signing secrets belong in the repository.
 
 ## 4. Non-goals
+
 Medical/ADHD claims; continuous AI coaching; cloud accounts/subscriptions/analytics; microphone-based environmental analysis; auto-volume adjustment from ambient mic; active noise cancellation; social/gamification; large third-party sound library.
 
 ## 5. Acceptance criteria
+
 ### DSP
 - Welch PSD tests verify expected white/pink/brown slopes over documented bands and tolerances.
 - No runaway brown-noise drift, DC offset, clipping, NaN/Inf, or discontinuities.
@@ -72,19 +80,22 @@ Medical/ADHD claims; continuous AI coaching; cloud accounts/subscriptions/analyt
 
 ### Packaging
 - Windows NSIS installer installs, launches, and uninstalls cleanly in a Windows test VM.
-- Android APK installs and launches on supported Android device.
-- Screen-locked playback, foreground media notification, controls, audio focus, headset disconnect validated.
-- Release assets checksummed; signing secrets absent from repository.
+- Android APK installs and launches on a supported Android device.
+- Android background audio and notification controls are separate future acceptance tests.
+- Exactly one APK, one EXE, and one standalone HTML are attached to a release, with SHA-256 checksums.
+- Signing secrets remain outside the repository.
 
 ## 6. Definition of done
+
 1. P0 tests pass.
-2. Standalone HTML attached to a GitHub pre-release.
-3. Web/browser build available for testers.
-4. Evidence caveats and known limitations published.
-5. No critical crash, clipping, privacy, or timer correctness issues.
-6. Windows and Android package validation before claiming those targets are release-ready.
+2. A self-contained standalone HTML is attached to the GitHub prerelease.
+3. Exactly one APK and one Windows EXE are attached to that same release.
+4. The Windows installer and Android APK pass manual install/launch checks.
+5. Evidence caveats and known limitations are published.
+6. No critical crash, clipping, privacy, or timer correctness issues.
 
 ## 7. First coding sequence
+
 1. Repository/tooling baseline and CI.
 2. Pure deterministic noise algorithms.
 3. PSD verification and safety guardrails.
@@ -93,4 +104,4 @@ Medical/ADHD claims; continuous AI coaching; cloud accounts/subscriptions/analyt
 6. Timer and local persistence.
 7. Single-file HTML build and offline tests.
 8. Browser E2E and long audio soak.
-9. Desktop/mobile packaging proof-of-concepts.
+9. Windows and Android package validation, including a native Android background-audio implementation.
