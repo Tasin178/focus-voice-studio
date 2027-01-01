@@ -90,6 +90,7 @@ export class T_Engine {
   private readonly layerFilters = new Map<AudioLayerId, LayerFilterSettings>();
   private readonly layerEffects = new Map<AudioLayerId, LayerEffect[]>();
   private readonly layerSources = new Map<AudioLayerId, TEngineLayerSourceRecord>();
+  private readonly externalReferences = new Map<AudioLayerId, string>();
   private readonly mutedLayers = new Set<AudioLayerId>();
   private soloedLayer: AudioLayerId | null = null;
   private readonly pending = new Map<AudioLayerId, number>();
@@ -232,6 +233,7 @@ export class T_Engine {
       throw new RangeError("fadeInSeconds must be finite and non-negative.");
     }
 
+    this.externalReferences.delete(id);
     this.layerSources.set(id, { samples, sampleRate, options: { ...options } });
     const token = ++this.operation;
     this.pending.set(id, token);
@@ -350,6 +352,7 @@ export class T_Engine {
     const record = this.layerSources.get(id);
     if (!record) throw new Error("The layer must be loaded before registering its external source reference.");
     record.descriptor = { kind: "external-audio", name };
+    this.externalReferences.set(id, name);
   }
 
   setLayerMute(id: AudioLayerId, muted: boolean, rampSeconds = 0.04): void {
@@ -395,6 +398,7 @@ export class T_Engine {
     const targetRecord = this.layerSources.get(targetId);
     if (targetRecord && descriptor) targetRecord.descriptor = descriptor.kind === "procedural"
       ? { kind: "procedural", options: { ...descriptor.options } } : { ...descriptor };
+    if (descriptor?.kind === "external-audio") this.externalReferences.set(targetId, descriptor.name);
     await starting;
   }
 
@@ -410,6 +414,7 @@ export class T_Engine {
     this.assertAlive();
     this.stop(id, fadeOutSeconds);
     this.layerSources.delete(id);
+    this.externalReferences.delete(id);
     this.layerSettings.delete(id);
     this.layerFilters.delete(id);
     this.layerEffects.delete(id);
@@ -556,12 +561,12 @@ export class T_Engine {
   createPreset(name = "Custom scene"): TEnginePreset {
     this.assertAlive();
     const layers: NonNullable<TEnginePreset["layers"]> = {};
-    const ids = new Set([...this.layerSettings.keys(), ...this.layerFilters.keys(), ...this.layerEffects.keys()]);
+    const ids = new Set([...this.layerSettings.keys(), ...this.layerFilters.keys(), ...this.layerEffects.keys(), ...this.externalReferences.keys()]);
     for (const id of ids) {
       const settings = this.layerSettings.get(id);
       const filter = this.layerFilters.get(id);
       const effects = this.layerEffects.get(id);
-      const source = this.layerSources.get(id)?.descriptor;
+      const source = this.layerSources.get(id)?.descriptor ?? (this.externalReferences.has(id) ? { kind: "external-audio" as const, name: this.externalReferences.get(id)! } : undefined);
       layers[id] = {
         ...(settings ? { gain: settings.gain, pan: settings.pan } : {}),
         ...(filter ? { filter: { ...filter } } : {}),
@@ -607,11 +612,7 @@ export class T_Engine {
     const scene = parsed as TEnginePreset;
     this.validatePreset(scene, true);
     const sceneLayers = scene.layers ?? {};
-    const wantedIds = new Set(Object.keys(sceneLayers));
-    for (const id of [...this.layerSources.keys()]) {
-      if (!wantedIds.has(id)) this.removeLayer(id, 0);
-      else this.stop(id, 0);
-    }
+    for (const id of [...this.layerSources.keys()]) this.removeLayer(id, 0);
     this.applyPreset(scene);
     const restoredLayers: string[] = [];
     const missingExternalAssets: string[] = [];
@@ -620,6 +621,7 @@ export class T_Engine {
         await this.playProceduralSource(id, settings.source.options);
         restoredLayers.push(id);
       } else if (settings.source?.kind === "external-audio") {
+        this.externalReferences.set(id, settings.source.name);
         missingExternalAssets.push(settings.source.name);
       }
     }
@@ -665,6 +667,9 @@ export class T_Engine {
     }
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (!id.trim() || id.length > 120 || !settings || typeof settings !== "object") throw new RangeError("Invalid preset layer ID or settings.");
+      if (strict && settings.source?.kind === "procedural") {
+        // Source options are validated above; preflight total restoration memory before mutating state.
+      }
       finiteRange(settings.gain, "layer gain", 0, 1);
       finiteRange(settings.pan, "layer pan", -1, 1);
       if (settings.effects) this.validateLayerEffects(settings.effects);
@@ -682,6 +687,12 @@ export class T_Engine {
           throw new RangeError("Invalid preset layer filter.");
         }
       }
+    }
+    if (strict) {
+      const procedural = Object.values(preset.layers ?? {}).filter(settings => settings.source?.kind === "procedural");
+      if (procedural.length > this.maxLayers) throw new RangeError("Scene exceeds the engine layer limit.");
+      const requiredSamples = procedural.reduce((total, settings) => total + Math.floor(this.sampleRate * (settings.source as Extract<TEngineSourceDescriptor, { kind: "procedural" }>).options.durationSeconds), 0);
+      if (requiredSamples > this.maxRetainedSamples) throw new RangeError("Scene exceeds the engine PCM memory budget.");
     }
   }
 
@@ -731,6 +742,7 @@ export class T_Engine {
     this.layerFilters.clear();
     this.layerEffects.clear();
     this.layerSources.clear();
+    this.externalReferences.clear();
     this.mutedLayers.clear();
     this.soloedLayer = null;
     await this.output.dispose();
