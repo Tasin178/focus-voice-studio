@@ -41,6 +41,8 @@ export interface AudioOutput {
   setMasterGain(gain: number, rampSeconds?: number): void;
   setMuted(muted: boolean): void;
   setEqualizer?(settings: AudioEqualizerSettings, rampSeconds?: number): void;
+  /** Applies a broad, pivoted tonal tilt in dB/octave around 1 kHz. */
+  setSpectralTilt?(dbPerOctave: number, rampSeconds?: number): void;
   setCompressor?(settings: AudioCompressorSettings): void;
   getDiagnostics?(): AudioOutputDiagnostics;
   setLayerEndedHandler?(handler: (id: AudioLayerId) => void): void;
