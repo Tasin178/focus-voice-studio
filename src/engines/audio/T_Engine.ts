@@ -327,6 +327,43 @@ export class T_Engine {
     this.emit({ type: "settings-changed" });
   }
 
+  createPreset(name = "Custom scene"): TEnginePreset {
+    this.assertAlive();
+    const layers: NonNullable<TEnginePreset["layers"]> = {};
+    const ids = new Set([...this.layerSettings.keys(), ...this.layerFilters.keys()]);
+    for (const id of ids) {
+      const settings = this.layerSettings.get(id);
+      const filter = this.layerFilters.get(id);
+      layers[id] = {
+        ...(settings ? { gain: settings.gain, pan: settings.pan } : {}),
+        ...(filter ? { filter: { ...filter } } : {})
+      };
+    }
+    return {
+      version: 1, name: name.slice(0, 80), masterGain: this.masterGain, muted: this.muted,
+      equalizer: { ...this.equalizer }, compressor: { ...this.compressor },
+      spectralTiltDbPerOctave: this.spectralTiltDbPerOctave, layers
+    };
+  }
+
+  exportPreset(name = "Custom scene"): string {
+    return JSON.stringify(this.createPreset(name), null, 2);
+  }
+
+  importPreset(serialized: string): void {
+    this.assertAlive();
+    if (typeof serialized !== "string" || serialized.length > 65_536) {
+      throw new RangeError("Preset must be a JSON string no larger than 64 KiB.");
+    }
+    let parsed: unknown;
+    try { parsed = JSON.parse(serialized); }
+    catch { throw new TypeError("Preset is not valid JSON."); }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new TypeError("Preset must be a JSON object.");
+    }
+    this.applyPreset(parsed as TEnginePreset);
+  }
+
   applyPreset(preset: TEnginePreset): void {
     this.assertAlive();
     if (preset.masterGain !== undefined) this.setMasterGain(preset.masterGain);
