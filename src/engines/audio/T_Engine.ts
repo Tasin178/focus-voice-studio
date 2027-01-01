@@ -29,13 +29,13 @@ export interface TEnginePlayOptions extends LayerStartOptions {
   durationSeconds?: number;
 }
 
-export interface TEnginePreset {
+export interface TEnginePreset {\n  version?: 1;\n  name?: string;
   masterGain?: number;
   muted?: boolean;
   equalizer?: Partial<AudioEqualizerSettings>;
   compressor?: Partial<AudioCompressorSettings>;
   spectralTiltDbPerOctave?: number;
-  layers?: Record<AudioLayerId, { gain?: number; pan?: number }>;
+  layers?: Record<AudioLayerId, { gain?: number; pan?: number; filter?: LayerFilterSettings }>;
 }
 
 const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
@@ -335,6 +335,42 @@ export class T_Engine {
     for (const [id, settings] of Object.entries(preset.layers ?? {})) {
       if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
       if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
+    }
+  }
+
+  private validatePreset(preset: TEnginePreset): void {
+    if (preset.version !== undefined && preset.version !== 1) throw new RangeError("Unsupported preset version.");
+    if (preset.name !== undefined && (typeof preset.name !== "string" || preset.name.length > 80)) throw new RangeError("Preset name must be at most 80 characters.");
+    if (preset.muted !== undefined && typeof preset.muted !== "boolean") throw new TypeError("Preset muted flag must be boolean.");
+    const finiteRange = (value: number | undefined, label: string, min: number, max: number) => {
+      if (value !== undefined && (!Number.isFinite(value) || value < min || value > max)) throw new RangeError("Invalid preset " + label + ".");
+    };
+    finiteRange(preset.masterGain, "master gain", 0, this.maxMasterGain);
+    finiteRange(preset.spectralTiltDbPerOctave, "spectral tilt", -6, 6);
+    if (preset.equalizer) {
+      finiteRange(preset.equalizer.lowGainDb, "low EQ", -12, 12);
+      finiteRange(preset.equalizer.midGainDb, "mid EQ", -12, 12);
+      finiteRange(preset.equalizer.highGainDb, "high EQ", -12, 12);
+    }
+    if (preset.compressor) {
+      finiteRange(preset.compressor.threshold, "compressor threshold", -60, 0);
+      finiteRange(preset.compressor.knee, "compressor knee", 0, 40);
+      finiteRange(preset.compressor.ratio, "compressor ratio", 1, 20);
+      finiteRange(preset.compressor.attack, "compressor attack", 0.001, 1);
+      finiteRange(preset.compressor.release, "compressor release", 0.01, 2);
+    }
+    for (const [id, settings] of Object.entries(preset.layers ?? {})) {
+      if (!id.trim() || id.length > 120 || !settings || typeof settings !== "object") throw new RangeError("Invalid preset layer ID or settings.");
+      finiteRange(settings.gain, "layer gain", 0, 1);
+      finiteRange(settings.pan, "layer pan", -1, 1);
+      if (settings.filter) {
+        const filter = settings.filter;
+        if (!["lowpass", "highpass", "bandpass", "notch", "allpass"].includes(filter.type) ||
+            !Number.isFinite(filter.frequencyHz) || filter.frequencyHz < 20 || filter.frequencyHz > 20_000 ||
+            !Number.isFinite(filter.resonanceQ) || filter.resonanceQ < 0.0001 || filter.resonanceQ > 24) {
+          throw new RangeError("Invalid preset layer filter.");
+        }
+      }
     }
   }
 
