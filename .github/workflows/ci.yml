@@ -38,7 +38,12 @@ jobs:
       - run: npm run build:standalone
       - run: npm run build:t-engine
       - name: Verify standalone artifacts exist
-        run: test -s dist/index.html && cp dist/index.html dist/focus-voice-studio.html && test -s dist-t-engine/t-engine.html
+        run: |
+          test -s dist/index.html
+          cp dist/index.html dist/focus-voice-studio.html
+          test -s dist-t-engine/t-engine.html
+          grep -q "data:application/wasm;base64" dist/focus-voice-studio.html
+          grep -q "registerProcessor(\\\"t-engine-wasm\\\"" dist/focus-voice-studio.html
       - uses: actions/upload-artifact@v4
         with:
           name: focus-voice-studio-alpha-web
@@ -57,6 +62,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -105,6 +113,8 @@ jobs:
         with:
           node-version: 26
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - name: Install dependencies
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
