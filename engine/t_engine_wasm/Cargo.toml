@@ -1,0 +1,14 @@
+[package]
+name = "t_engine_wasm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+license = "MIT"
+description = "WASM C-ABI host adapter for the reusable T_Engine DSP graph"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+t_engine_core = { path = "../t_engine_core" }

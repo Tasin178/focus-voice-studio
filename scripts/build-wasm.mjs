@@ -1,0 +1,12 @@
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const target = resolve(root, "target/wasm32-unknown-unknown/release/t_engine_wasm.wasm");
+const destination = resolve(root, "src/engines/audio/t_engine_wasm_bg.wasm");
+const result = spawnSync("cargo", ["build", "--manifest-path", "engine/t_engine_wasm/Cargo.toml", "--target", "wasm32-unknown-unknown", "--target-dir", "target", "--release"], { cwd: root, stdio: "inherit" });
+if (result.status !== 0) process.exit(result.status ?? 1);
+mkdirSync(dirname(destination), { recursive: true });
+copyFileSync(target, destination);
+console.log("Built T_Engine WASM adapter:", destination);
