@@ -10,6 +10,15 @@ const expected = new Map([
 
 const entries = await readdir(directory, { withFileTypes: true });
 const files = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+const expectedNames = [...expected.values()].sort();
+const actualNames = [...files].sort();
+
+if (actualNames.length !== expectedNames.length ||
+    actualNames.some((name, index) => name !== expectedNames[index])) {
+  throw new Error(
+    `Release must contain exactly these three project assets: ${expectedNames.join(", ")}; found: ${actualNames.join(", ")}`
+  );
+}
 
 for (const [extension, requiredName] of expected) {
   const matches = files.filter((file) => extname(file).toLowerCase() === extension);
@@ -34,7 +43,7 @@ if (/\b(?:src|href)=["']https?:\/\//i.test(standaloneHtml)) {
 }
 
 console.log("Release asset contract passed:");
-for (const name of expected.values()) {
+for (const name of expectedNames) {
   const { size } = await stat(join(directory, name));
   console.log(`- ${name} (${size} bytes)`);
 }
