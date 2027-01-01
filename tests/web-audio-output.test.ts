@@ -27,4 +27,18 @@ describe("WebAudioOutput argument validation", () => {
     expect(() => output.scheduleLayerGain?.("missing", [{ timeSeconds: 0, value: 0.2, curve: "unknown" as never }])).toThrow(RangeError);
   });
 
+  it("rejects unsafe effect-chain parameters before building audio nodes", () => {
+    const output = new WebAudioOutput();
+    expect(() => output.setLayerEffects?.("layer", [
+      { id: "delay", type: "delay", timeSeconds: 0.2, feedback: 0.95, mix: 0.5 }
+    ])).toThrow(RangeError);
+    expect(() => output.setLayerEffects?.("layer", [
+      { id: "chorus", type: "chorus", rateHz: 10, depth: 0.01, delayMs: 20 }
+    ])).toThrow(RangeError);
+    expect(() => output.setLayerEffects?.("layer", [
+      { id: "same", type: "tremolo", rateHz: 4, depth: 0.5 },
+      { id: "same", type: "saturation", amount: 0.2 }
+    ])).toThrow(RangeError);
+  });
+
 });
