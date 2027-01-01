@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { T_Engine } from "./T_Engine";
 import { WebAudioOutput } from "./WebAudioOutput";
+import { TonalSourcePanel } from "./TonalSourcePanel";
 import type { AudioEngineSnapshot, AudioOutputDiagnostics } from "./AudioOutput";
 import type { NoiseColor } from "../../audio/noise";
 import "./T_EngineStudio.css";
@@ -115,6 +116,8 @@ export function T_EngineStudio() {
         </label>
       </div>
     </section>
+
+    <TonalSourcePanel engine={engine} />
 
     <section className="te-panel">
       <div className="te-section-title"><div><small>02 / MASTER BUS</small><h2>Output and EQ</h2></div><button onClick={() => engine.setMuted(!snapshot.muted)}>{snapshot.muted ? "Unmute" : "Mute"}</button></div>
