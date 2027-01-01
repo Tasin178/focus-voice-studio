@@ -16,6 +16,7 @@ function createSeed(): number {
 export class SoundEngine {
   private active = new Set<NoiseColor>();
   private pending = new Map<NoiseColor, number>();
+  private cancelled = new Set<number>();
   private operation = 0;
   private masterGain = 0.22;
   private muted = false;
@@ -47,26 +48,28 @@ export class SoundEngine {
     try {
       const samples = this.generator(color, this.sampleRate, createSeed());
       await this.output.startLayer(color, samples, this.sampleRate, { gain: 1, fadeInSeconds: 0.8 });
-      if (this.disposed || this.pending.get(color) !== token) {
+      if (this.disposed || this.cancelled.has(token)) {
         this.output.stopLayer(color, 0.02);
         return;
       }
       this.active.add(color);
     } finally {
       if (this.pending.get(color) === token) this.pending.delete(color);
+      this.cancelled.delete(token);
     }
   }
 
   stop(color: NoiseColor, fadeOutSeconds = 0.25): void {
     if (this.disposed) return;
-    this.pending.delete(color);
+    const pendingToken = this.pending.get(color);
+    if (pendingToken !== undefined) this.cancelled.add(pendingToken);
     this.output.stopLayer(color, fadeOutSeconds);
     this.active.delete(color);
   }
 
   stopAll(fadeOutSeconds = 0.25): void {
     if (this.disposed) return;
-    this.pending.clear();
+    for (const token of this.pending.values()) this.cancelled.add(token);
     this.output.stopAll(fadeOutSeconds);
     this.active.clear();
   }
@@ -96,7 +99,7 @@ export class SoundEngine {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
-    this.pending.clear();
+    for (const token of this.pending.values()) this.cancelled.add(token);
     this.active.clear();
     await this.output.dispose();
   }
