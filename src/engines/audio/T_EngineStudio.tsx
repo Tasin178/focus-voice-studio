@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { T_Engine, type TEnginePreset } from "./T_Engine";
 import { WebAudioOutput } from "./WebAudioOutput";
 import { TonalSourcePanel } from "./TonalSourcePanel";
-import type { AudioEngineSnapshot, AudioOutputDiagnostics, LayerFilterType } from "./AudioOutput";
+import type { AudioEngineSnapshot, AudioOutputDiagnostics, LayerEffect, LayerFilterType } from "./AudioOutput";
 import type { NoiseColor } from "../../audio/noise";
 import "./T_EngineStudio.css";
 
@@ -31,6 +31,7 @@ export function T_EngineStudio() {
   const [automationEndPan, setAutomationEndPan] = useState(60);
   const [automationDuration, setAutomationDuration] = useState(8);
   const [renameTarget, setRenameTarget] = useState("");
+  const [effectState, setEffectState] = useState({ delay: false, delayTime: 0.28, delayFeedback: 0.32, delayMix: 0.25, chorus: false, chorusRate: 0.8, chorusDepth: 0.008, chorusDelay: 18, tremolo: false, tremoloRate: 4, tremoloDepth: 0.25, saturation: 0, reverb: false, reverbDecay: 2.2, reverbMix: 0.2 });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -56,6 +57,21 @@ export function T_EngineStudio() {
       engine.setLayerPan(color, pan / 100, ramp / 1000);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Audio could not start.");
+    }
+  };
+
+  const applyLayerEffects = () => {
+    const chain: LayerEffect[] = [];
+    if (effectState.delay) chain.push({ id: "delay", type: "delay", timeSeconds: effectState.delayTime, feedback: effectState.delayFeedback, mix: effectState.delayMix });
+    if (effectState.chorus) chain.push({ id: "chorus", type: "chorus", rateHz: effectState.chorusRate, depth: effectState.chorusDepth, delayMs: effectState.chorusDelay });
+    if (effectState.tremolo) chain.push({ id: "tremolo", type: "tremolo", rateHz: effectState.tremoloRate, depth: effectState.tremoloDepth });
+    if (effectState.saturation > 0) chain.push({ id: "saturation", type: "saturation", amount: effectState.saturation });
+    if (effectState.reverb) chain.push({ id: "reverb", type: "reverb", decaySeconds: effectState.reverbDecay, mix: effectState.reverbMix });
+    try {
+      engine.setLayerEffects(selectedLayer, chain);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The effect chain could not be applied.");
     }
   };
 
@@ -214,6 +230,31 @@ export function T_EngineStudio() {
         <button type="button" disabled={!renameTarget.trim() || renameTarget === selectedLayer} onClick={() => void renameSelectedLayer()}>Rename selected layer</button>
       </div>}
       {engine.soloedLayerId && <p className="te-generator-note">Solo active: {engine.soloedLayerId}. Other layers are temporarily attenuated.</p>}
+    </section>
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>01D / MODULAR INSERTS</small><h2>Layer effect chain</h2></div><span className="te-chip">REAL DSP</span></div>
+      <p className="te-generator-note">Build an ordered per-layer chain. Effects are instantiated as Web Audio nodes and can be changed during playback with a short gain crossfade.</p>
+      <div className="te-effect-grid">
+        <label><input type="checkbox" checked={effectState.delay} onChange={event => setEffectState(state => ({ ...state, delay: event.target.checked }))} /> Delay echo</label>
+        <label>Time <output>{effectState.delayTime.toFixed(2)} s</output><input type="range" min="0.01" max="2" step="0.01" value={effectState.delayTime} onChange={event => setEffectState(state => ({ ...state, delayTime: Number(event.target.value) }))} /></label>
+        <label>Feedback <output>{Math.round(effectState.delayFeedback * 100)}%</output><input type="range" min="0" max="0.85" step="0.01" value={effectState.delayFeedback} onChange={event => setEffectState(state => ({ ...state, delayFeedback: Number(event.target.value) }))} /></label>
+        <label>Wet mix <output>{Math.round(effectState.delayMix * 100)}%</output><input type="range" min="0" max="1" step="0.01" value={effectState.delayMix} onChange={event => setEffectState(state => ({ ...state, delayMix: Number(event.target.value) }))} /></label>
+        <label><input type="checkbox" checked={effectState.chorus} onChange={event => setEffectState(state => ({ ...state, chorus: event.target.checked }))} /> Chorus</label>
+        <label>Rate <output>{effectState.chorusRate.toFixed(2)} Hz</output><input type="range" min="0.05" max="8" step="0.05" value={effectState.chorusRate} onChange={event => setEffectState(state => ({ ...state, chorusRate: Number(event.target.value) }))} /></label>
+        <label>Depth <output>{(effectState.chorusDepth * 1000).toFixed(1)} ms</output><input type="range" min="0" max="0.02" step="0.0005" value={effectState.chorusDepth} onChange={event => setEffectState(state => ({ ...state, chorusDepth: Number(event.target.value) }))} /></label>
+        <label>Base delay <output>{effectState.chorusDelay} ms</output><input type="range" min="5" max="40" value={effectState.chorusDelay} onChange={event => setEffectState(state => ({ ...state, chorusDelay: Number(event.target.value) }))} /></label>
+        <label><input type="checkbox" checked={effectState.tremolo} onChange={event => setEffectState(state => ({ ...state, tremolo: event.target.checked }))} /> Tremolo</label>
+        <label>Rate <output>{effectState.tremoloRate.toFixed(1)} Hz</output><input type="range" min="0.05" max="20" step="0.1" value={effectState.tremoloRate} onChange={event => setEffectState(state => ({ ...state, tremoloRate: Number(event.target.value) }))} /></label>
+        <label>Depth <output>{Math.round(effectState.tremoloDepth * 100)}%</output><input type="range" min="0" max="1" step="0.01" value={effectState.tremoloDepth} onChange={event => setEffectState(state => ({ ...state, tremoloDepth: Number(event.target.value) }))} /></label>
+        <label>Saturation <output>{Math.round(effectState.saturation * 100)}%</output><input type="range" min="0" max="1" step="0.01" value={effectState.saturation} onChange={event => setEffectState(state => ({ ...state, saturation: Number(event.target.value) }))} /></label>
+        <label><input type="checkbox" checked={effectState.reverb} onChange={event => setEffectState(state => ({ ...state, reverb: event.target.checked }))} /> Reverb</label>
+        <label>Decay <output>{effectState.reverbDecay.toFixed(1)} s</output><input type="range" min="0.1" max="8" step="0.1" value={effectState.reverbDecay} onChange={event => setEffectState(state => ({ ...state, reverbDecay: Number(event.target.value) }))} /></label>
+        <label>Wet mix <output>{Math.round(effectState.reverbMix * 100)}%</output><input type="range" min="0" max="1" step="0.01" value={effectState.reverbMix} onChange={event => setEffectState(state => ({ ...state, reverbMix: Number(event.target.value) }))} /></label>
+      </div>
+      <div className="te-presets">
+        <button type="button" onClick={applyLayerEffects}>Apply effect chain to {selectedLayer}</button>
+        <button type="button" onClick={() => { setEffectState(state => ({ ...state, delay: false, chorus: false, tremolo: false, saturation: 0, reverb: false })); engine.setLayerEffects(selectedLayer, []); }}>Clear chain</button>
+      </div>
     </section>
     <TonalSourcePanel engine={engine} />
 
