@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Native build output (keep Android project sources versioned)
+src-tauri/target/
+android/.gradle/
+android/local.properties
+android/**/build/
+android/.idea/

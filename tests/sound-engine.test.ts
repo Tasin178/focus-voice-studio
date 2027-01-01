@@ -1,0 +1,157 @@
+import { describe, expect, it, vi } from "vitest";
+import { SoundEngine } from "../src/engines/audio/SoundEngine";
+import { T_Engine } from "../src/engines/audio/T_Engine";
+import type { AudioOutput } from "../src/engines/audio/AudioOutput";
+
+function createOutput(): AudioOutput & {
+  started: string[];
+  stopped: string[];
+  master: number;
+  muted: boolean;
+  pan: number;
+  equalizer: { lowGainDb: number; midGainDb: number; highGainDb: number };
+  compressor: { threshold: number; knee: number; ratio: number; attack: number; release: number };
+  endedHandler: ((id: string) => void) | null;
+} {
+  const output = {
+    started: [] as string[],
+    stopped: [] as string[],
+    master: 0,
+    muted: false,
+    pan: 0,
+    equalizer: { lowGainDb: 0, midGainDb: 0, highGainDb: 0 },
+    compressor: { threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25 },
+    endedHandler: null as ((id: string) => void) | null,
+    startLayer: vi.fn(async (id: string) => { output.started.push(id); }),
+    setLayerGain: vi.fn(),
+    setLayerPan: vi.fn((_id: string, value: number) => { output.pan = value; }),
+    stopLayer: vi.fn((id: string) => { output.stopped.push(id); }),
+    stopAll: vi.fn(),
+    setMasterGain: vi.fn((value: number) => { output.master = value; }),
+    setMuted: vi.fn((value: boolean) => { output.muted = value; }),
+    setEqualizer: vi.fn((value: typeof output.equalizer) => { output.equalizer = value; }),
+    setCompressor: vi.fn((value: typeof output.compressor) => { output.compressor = value; }),
+    getDiagnostics: vi.fn(() => ({ state: "running" as const, activeLayers: output.started.length })),
+    setLayerEndedHandler: vi.fn((handler: (id: string) => void) => { output.endedHandler = handler; }),
+    resume: vi.fn(async () => {}),
+    suspend: vi.fn(async () => {}),
+    dispose: vi.fn(async () => {})
+  };
+  return output;
+}
+
+describe("SoundEngine compatibility API", () => {
+  it("starts a noise layer once and exposes a snapshot", async () => {
+    const output = createOutput();
+    const engine = new SoundEngine(output, 8000, () => new Float32Array(32));
+    await engine.start("pink");
+    await engine.start("pink");
+    expect(output.startLayer).toHaveBeenCalledTimes(1);
+    expect(engine.snapshot.activeLayers).toEqual(["pink"]);
+  });
+
+  it("clamps master and per-layer gains and supports mute", () => {
+    const output = createOutput();
+    const engine = new SoundEngine(output, 8000, () => new Float32Array(32));
+    engine.setMasterGain(2);
+    engine.setLayerGain("white", -1);
+    engine.setMuted(true);
+    expect(output.master).toBe(0.7);
+    expect(output.setLayerGain).toHaveBeenCalledWith("white", 0, 0.04);
+    expect(output.muted).toBe(true);
+  });
+
+  it("cancels a layer start that is stopped while the output is preparing", async () => {
+    const output = createOutput();
+    let finishStart!: () => void;
+    output.startLayer = vi.fn(() => new Promise<void>(resolve => { finishStart = resolve; }));
+    const engine = new SoundEngine(output, 8000, () => new Float32Array(32));
+    const starting = engine.start("brown");
+    engine.stop("brown");
+    finishStart();
+    await starting;
+    expect(output.stopLayer).toHaveBeenCalledWith("brown", 0.02);
+    expect(engine.snapshot.activeLayers).toEqual([]);
+  });
+
+  it("disposes once and rejects later commands", async () => {
+    const output = createOutput();
+    const engine = new SoundEngine(output, 8000, () => new Float32Array(32));
+    await engine.dispose();
+    await engine.dispose();
+    expect(output.dispose).toHaveBeenCalledTimes(1);
+    await expect(engine.start("white")).rejects.toThrow("disposed");
+  });
+
+  it("rejects invalid sample rates", () => {
+    expect(() => new SoundEngine(createOutput(), 1000)).toThrow(RangeError);
+  });
+});
+
+describe("T_Engine advanced reusable runtime", () => {
+  it("plays caller-provided PCM under unrelated custom IDs with gain and pan", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000, masterGain: 0.4 });
+    await engine.playSamples("ambient.rain", new Float32Array(64).fill(0.1), 8000, {
+      gain: 0.65, pan: 0.4, fadeInSeconds: 0.2
+    });
+    expect(output.startLayer).toHaveBeenCalledWith("ambient.rain", expect.any(Float32Array), 8000, {
+      gain: 0.65, pan: 0.4, fadeInSeconds: 0.2, loop: true
+    });
+    expect(engine.snapshot.activeLayers).toContain("ambient.rain");
+  });
+
+  it("exposes EQ, compressor, presets, per-layer controls and subscriptions", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000, maxMasterGain: 1 });
+    const events: string[] = [];
+    const unsubscribe = engine.subscribe(event => events.push(event.type));
+    await engine.playSamples("synth.pad", new Float32Array(32).fill(0.2), 8000);
+    engine.applyPreset({
+      masterGain: 0.9,
+      equalizer: { lowGainDb: 18, midGainDb: -3, highGainDb: 2 },
+      compressor: { threshold: -12, ratio: 6 },
+      layers: { "synth.pad": { gain: 0.5, pan: -0.75 } }
+    });
+    expect(output.master).toBe(0.9);
+    expect(output.equalizer).toEqual({ lowGainDb: 12, midGainDb: -3, highGainDb: 2 });
+    expect(output.compressor.threshold).toBe(-12);
+    expect(output.pan).toBe(-0.75);
+    expect(events).toContain("layer-started");
+    expect(events).toContain("settings-changed");
+    unsubscribe();
+    await engine.dispose();
+  });
+
+  it("applies saved per-layer settings when a layer is started later", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    engine.setLayerGain("ambient.rain", 0.42);
+    engine.setLayerPan("ambient.rain", -0.35);
+    await engine.playSamples("ambient.rain", new Float32Array(32).fill(0.1), 8000);
+    expect(output.startLayer).toHaveBeenCalledWith("ambient.rain", expect.any(Float32Array), 8000, {
+      gain: 0.42, pan: -0.35, fadeInSeconds: 0.8, loop: true
+    });
+  });
+
+  it("rejects empty IDs and non-finite PCM", async () => {
+    const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
+    await expect(engine.playSamples(" ", new Float32Array([0.1]), 8000)).rejects.toThrow("layer ID");
+    await expect(engine.playSamples("bad", new Float32Array([Number.NaN]), 8000)).rejects.toThrow("finite");
+  });
+
+  it("removes one-shot layers from the active snapshot when the output ends", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    await engine.playSamples("oneshot.chime", new Float32Array(16).fill(0.1), 8000, { loop: false });
+    expect(engine.snapshot.activeLayers).toContain("oneshot.chime");
+    output.endedHandler?.("oneshot.chime");
+    expect(engine.snapshot.activeLayers).not.toContain("oneshot.chime");
+  });
+
+  it("requires both crossfade layers to be active", async () => {
+    const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
+    await engine.playSamples("a", new Float32Array(16).fill(0.1), 8000);
+    expect(() => engine.crossfade("a", "b")).toThrow("must already be active");
+  });
+});

@@ -1,0 +1,197 @@
+name: Build and release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to publish from the selected branch"
+        required: true
+        default: "v0.1.5-alpha.1"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: focus-voice-studio-release-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  standalone:
+    name: Build standalone HTML
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Install dependencies
+        run: |
+          npm ci
+      - name: Run shared checks
+        run: |
+          npm run typecheck
+          npm test
+      - name: Build self-contained HTML
+        run: |
+          npm run build:standalone
+          test -s dist/index.html
+          mkdir -p out
+          cp dist/index.html out/focus-voice-studio.html
+          test -s out/focus-voice-studio.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-standalone
+          path: out/focus-voice-studio.html
+          if-no-files-found: error
+          retention-days: 7
+
+  android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager --channel=3 "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
+          # sdkmanager names API 37 as android-37.0; Gradle resolves compileSdk 37 as android-37.
+          test -d "$ANDROID_HOME/platforms/android-37.0"
+          ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+      - name: Install dependencies
+        run: |
+          npm ci
+      - name: Build web assets
+        run: npm run build
+      - name: Generate and sync Capacitor Android project
+        run: |
+          npm run android:add
+          npm run android:sync
+          npm run android:set-version
+      - name: Build debug-signed alpha APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew --no-daemon assembleDebug
+          cd ..
+          mkdir -p out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/focus-voice-studio.apk
+          test -s out/focus-voice-studio.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: out/focus-voice-studio.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Build Windows NSIS installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dependencies
+        run: |
+          npm ci
+      - name: Build Tauri NSIS installer
+        run: npm run build:windows
+      - name: Stage exactly one installer
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*setup.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected exactly one NSIS setup executable, found $($installers.Count)." }
+          New-Item -ItemType Directory -Force -Path "out" | Out-Null
+          Copy-Item $installers[0].FullName "out/focus-voice-studio.exe"
+          if ((Get-Item "out/focus-voice-studio.exe").Length -le 0) { throw "Installer output is empty." }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: out/focus-voice-studio.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub prerelease
+    needs:
+      - standalone
+      - android
+      - windows
+    if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/testing')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine release tag
+        id: release_meta
+        shell: bash
+        env:
+          REQUESTED_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+          else
+            tag="${REQUESTED_RELEASE_TAG:-}"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.-]+)?$ ]] || {
+            echo "Invalid release tag: $tag"
+            exit 1
+          }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-standalone
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-android
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets
+      - name: Verify the exact three-file release contract
+        run: node scripts/verify-release-assets.mjs release-assets
+      - name: Generate SHA-256 checksum manifest
+        working-directory: release-assets
+        run: sha256sum focus-voice-studio.apk focus-voice-studio.exe focus-voice-studio.html > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Focus Voice Studio ${{ steps.release_meta.outputs.tag }}
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          body: |
+            Early alpha build of Focus Voice Studio.
+
+            This prerelease contains exactly three project assets:
+            - `focus-voice-studio.apk` — Android debug-signed test APK.
+            - `focus-voice-studio.exe` — Windows NSIS setup installer (unsigned).
+            - `focus-voice-studio.html` — standalone offline HTML build.
+
+            SHA-256 checksums are included in `SHA256SUMS.txt`.
+
+            Android screen-off/background playback and native media controls are not yet implemented. Browser/device QA, long-duration testing, and latency profiling remain in progress.
+          files: |
+            release-assets/focus-voice-studio.apk
+            release-assets/focus-voice-studio.exe
+            release-assets/focus-voice-studio.html
+            release-assets/SHA256SUMS.txt

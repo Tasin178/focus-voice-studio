@@ -1,0 +1,361 @@
+import { createNoiseSamples, type NoiseColor } from "../../audio/noise";
+import type {
+  AudioCompressorSettings,
+  AudioEngineSnapshot,
+  AudioEqualizerSettings,
+  AudioLayerId,
+  AudioOutput,
+  LayerStartOptions,
+  TEngineEvent
+} from "./AudioOutput";
+
+export interface NoiseGenerator {
+  (color: NoiseColor, sampleRate: number, seed: number, seconds: number): Float32Array;
+}
+
+export interface TEngineOptions {
+  sampleRate?: number;
+  masterGain?: number;
+  maxMasterGain?: number;
+  fadeInSeconds?: number;
+  fadeOutSeconds?: number;
+  generator?: NoiseGenerator;
+}
+
+export interface TEnginePlayOptions extends LayerStartOptions {
+  seed?: number;
+  durationSeconds?: number;
+}
+
+export interface TEnginePreset {
+  masterGain?: number;
+  muted?: boolean;
+  equalizer?: Partial<AudioEqualizerSettings>;
+  compressor?: Partial<AudioCompressorSettings>;
+  spectralTiltDbPerOctave?: number;
+  layers?: Record<AudioLayerId, { gain?: number; pan?: number }>;
+}
+
+const DEFAULT_EQUALIZER: AudioEqualizerSettings = { lowGainDb: 0, midGainDb: 0, highGainDb: 0 };
+const DEFAULT_COMPRESSOR: AudioCompressorSettings = {
+  threshold: -6, knee: 3, ratio: 12, attack: 0.003, release: 0.25
+};
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function assertFinite(value: number, name: string): void {
+  if (!Number.isFinite(value)) throw new RangeError(name + " must be finite.");
+}
+
+function createSeed(): number {
+  const values = new Uint32Array(1);
+  if (typeof crypto !== "undefined" && "getRandomValues" in crypto) crypto.getRandomValues(values);
+  else values[0] = Math.floor(Math.random() * 0xffffffff);
+  return values[0] || 1;
+}
+
+/** T_Engine is a reusable audio runtime for generated noise and arbitrary PCM layers. */
+export class T_Engine {
+  private readonly sampleRate: number;
+  private readonly maxMasterGain: number;
+  private readonly defaultFadeIn: number;
+  private readonly defaultFadeOut: number;
+  private readonly generator: NoiseGenerator;
+  private readonly active = new Map<AudioLayerId, { gain: number; pan: number }>();
+  /** Persistent per-layer defaults let presets configure layers before playback. */
+  private readonly layerSettings = new Map<AudioLayerId, { gain: number; pan: number }>();
+  private readonly pending = new Map<AudioLayerId, number>();
+  private readonly cancelled = new Set<number>();
+  private readonly listeners = new Set<(event: TEngineEvent) => void>();
+  private operation = 0;
+  private masterGain: number;
+  private muted = false;
+  private equalizer: AudioEqualizerSettings = { ...DEFAULT_EQUALIZER };
+  private compressor: AudioCompressorSettings = { ...DEFAULT_COMPRESSOR };
+  private spectralTiltDbPerOctave = 0;
+  private disposed = false;
+
+  constructor(private readonly output: AudioOutput, options: TEngineOptions = {}) {
+    this.sampleRate = options.sampleRate ?? 48_000;
+    this.maxMasterGain = options.maxMasterGain ?? 0.7;
+    this.defaultFadeIn = options.fadeInSeconds ?? 0.8;
+    this.defaultFadeOut = options.fadeOutSeconds ?? 0.25;
+    this.masterGain = options.masterGain ?? 0.22;
+    this.generator = options.generator ?? ((color, rate, seed, seconds) =>
+      createNoiseSamples({ color, sampleRate: rate, seconds, seed }));
+
+    if (!Number.isFinite(this.sampleRate) || this.sampleRate < 8_000 || this.sampleRate > 192_000) {
+      throw new RangeError("sampleRate must be between 8000 and 192000 Hz.");
+    }
+    if (!Number.isFinite(this.maxMasterGain) || this.maxMasterGain <= 0 || this.maxMasterGain > 1) {
+      throw new RangeError("maxMasterGain must be in (0, 1].");
+    }
+    if (!Number.isFinite(this.defaultFadeIn) || this.defaultFadeIn < 0 ||
+        !Number.isFinite(this.defaultFadeOut) || this.defaultFadeOut < 0) {
+      throw new RangeError("Default fades must be finite and non-negative.");
+    }
+    assertFinite(this.masterGain, "masterGain");
+    this.masterGain = clamp(this.masterGain, 0, this.maxMasterGain);
+    this.output.setMasterGain(this.masterGain);
+    this.output.setEqualizer?.(this.equalizer);
+    this.output.setSpectralTilt?.(0);
+    this.output.setCompressor?.(this.compressor);
+    this.output.setLayerEndedHandler?.(id => {
+      if (this.active.delete(id)) this.emit({ type: "layer-stopped", id });
+    });
+  }
+
+  get snapshot(): AudioEngineSnapshot {
+    const outputState = this.output.getDiagnostics?.().state;
+    return {
+      status: this.disposed ? "disposed" : outputState === "suspended" ? "suspended" :
+        this.active.size > 0 ? "running" : "idle",
+      activeLayers: [...this.active.keys()],
+      masterGain: this.masterGain,
+      muted: this.muted,
+      equalizer: { ...this.equalizer },
+      compressor: { ...this.compressor }
+    };
+  }
+
+  get diagnostics() {
+    return this.output.getDiagnostics?.() ?? {
+      state: "uninitialized" as const,
+      activeLayers: this.active.size
+    };
+  }
+
+  subscribe(listener: (event: TEngineEvent) => void): () => void {
+    this.assertAlive();
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async playNoise(color: NoiseColor, options: TEnginePlayOptions = {}): Promise<void> {
+    this.assertAlive();
+    const seconds = options.durationSeconds ?? 4;
+    if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 30) {
+      throw new RangeError("durationSeconds must be in (0, 30].");
+    }
+    const samples = this.generator(color, this.sampleRate, options.seed ?? createSeed(), seconds);
+    await this.playSamples(color, samples, this.sampleRate, options);
+  }
+
+  async playSamples(
+    id: AudioLayerId,
+    samples: Float32Array,
+    sampleRate = this.sampleRate,
+    options: TEnginePlayOptions = {}
+  ): Promise<void> {
+    this.assertAlive();
+    if (!id.trim()) throw new RangeError("A layer ID is required.");
+    if (!(samples instanceof Float32Array) || samples.length === 0) {
+      throw new RangeError("A non-empty Float32Array is required.");
+    }
+    if (!Number.isFinite(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000) {
+      throw new RangeError("sampleRate must be between 8000 and 192000 Hz.");
+    }
+    for (let index = 0; index < samples.length; index++) {
+      if (!Number.isFinite(samples[index])) throw new RangeError("PCM samples must all be finite.");
+    }
+    if (this.active.has(id) || this.pending.has(id)) return;
+
+    const saved = this.layerSettings.get(id);
+    assertFinite(options.gain ?? saved?.gain ?? 1, "Layer gain");
+    assertFinite(options.pan ?? saved?.pan ?? 0, "Layer pan");
+    const gain = clamp(options.gain ?? saved?.gain ?? 1, 0, 1);
+    const pan = clamp(options.pan ?? saved?.pan ?? 0, -1, 1);
+    const fadeInSeconds = options.fadeInSeconds ?? this.defaultFadeIn;
+    if (!Number.isFinite(fadeInSeconds) || fadeInSeconds < 0) {
+      throw new RangeError("fadeInSeconds must be finite and non-negative.");
+    }
+
+    const token = ++this.operation;
+    this.pending.set(id, token);
+    try {
+      await this.output.startLayer(id, samples, sampleRate, {
+        gain, pan, fadeInSeconds, loop: options.loop ?? true
+      });
+      if (this.disposed || this.cancelled.has(token)) {
+        this.output.stopLayer(id, 0.02);
+        return;
+      }
+      this.active.set(id, { gain, pan });
+      this.layerSettings.set(id, { gain, pan });
+      this.emit({ type: "layer-started", id });
+    } finally {
+      if (this.pending.get(id) === token) this.pending.delete(id);
+      this.cancelled.delete(token);
+    }
+  }
+
+  async start(color: NoiseColor): Promise<void> {
+    await this.playNoise(color);
+  }
+
+  stop(id: AudioLayerId, fadeOutSeconds = this.defaultFadeOut): void {
+    if (this.disposed) return;
+    if (!Number.isFinite(fadeOutSeconds) || fadeOutSeconds < 0) {
+      throw new RangeError("fadeOutSeconds must be finite and non-negative.");
+    }
+    const pendingToken = this.pending.get(id);
+    if (pendingToken !== undefined) this.cancelled.add(pendingToken);
+    this.output.stopLayer(id, fadeOutSeconds);
+    if (this.active.delete(id)) this.emit({ type: "layer-stopped", id });
+  }
+
+  stopAll(fadeOutSeconds = this.defaultFadeOut): void {
+    if (this.disposed) return;
+    if (!Number.isFinite(fadeOutSeconds) || fadeOutSeconds < 0) {
+      throw new RangeError("fadeOutSeconds must be finite and non-negative.");
+    }
+    for (const token of this.pending.values()) this.cancelled.add(token);
+    const ids = [...this.active.keys()];
+    this.output.stopAll(fadeOutSeconds);
+    this.active.clear();
+    for (const id of ids) this.emit({ type: "layer-stopped", id });
+  }
+
+  setLayerGain(id: AudioLayerId, gain: number, rampSeconds = 0.04): void {
+    this.assertAlive();
+    assertFinite(gain, "Layer gain");
+    assertFinite(rampSeconds, "rampSeconds");
+    if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
+    const value = clamp(gain, 0, 1);
+    const state = this.active.get(id) ?? this.layerSettings.get(id) ?? { gain: 1, pan: 0 };
+    state.gain = value;
+    this.layerSettings.set(id, state);
+    if (this.active.has(id)) this.active.set(id, state);
+    this.output.setLayerGain(id, value, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  setLayerPan(id: AudioLayerId, pan: number, rampSeconds = 0.04): void {
+    this.assertAlive();
+    assertFinite(pan, "Layer pan");
+    assertFinite(rampSeconds, "rampSeconds");
+    if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
+    const value = clamp(pan, -1, 1);
+    const state = this.active.get(id) ?? this.layerSettings.get(id) ?? { gain: 1, pan: 0 };
+    state.pan = value;
+    this.layerSettings.set(id, state);
+    if (this.active.has(id)) this.active.set(id, state);
+    this.output.setLayerPan?.(id, value, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  setMasterGain(gain: number, rampSeconds = 0.04): void {
+    this.assertAlive();
+    assertFinite(gain, "Master gain");
+    assertFinite(rampSeconds, "rampSeconds");
+    if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
+    this.masterGain = clamp(gain, 0, this.maxMasterGain);
+    this.output.setMasterGain(this.masterGain, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  setMuted(muted: boolean): void {
+    this.assertAlive();
+    this.muted = muted;
+    this.output.setMuted(muted);
+    this.emit({ type: "settings-changed" });
+  }
+
+  setEqualizer(settings: Partial<AudioEqualizerSettings>, rampSeconds = 0.08): void {
+    this.assertAlive();
+    assertFinite(rampSeconds, "rampSeconds");
+    if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
+    const next = { ...this.equalizer, ...settings };
+    for (const [key, value] of Object.entries(next)) assertFinite(value, key);
+    this.equalizer = {
+      lowGainDb: clamp(next.lowGainDb, -12, 12),
+      midGainDb: clamp(next.midGainDb, -12, 12),
+      highGainDb: clamp(next.highGainDb, -12, 12)
+    };
+    this.output.setEqualizer?.(this.equalizer, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  /** Positive values brighten the upper spectrum; negative values darken it. Range: ±6 dB/octave. */
+  setSpectralTilt(dbPerOctave: number, rampSeconds = 0.12): void {
+    this.assertAlive();
+    assertFinite(dbPerOctave, "dbPerOctave");
+    assertFinite(rampSeconds, "rampSeconds");
+    if (rampSeconds < 0) throw new RangeError("rampSeconds must be non-negative.");
+    this.spectralTiltDbPerOctave = clamp(dbPerOctave, -6, 6);
+    this.output.setSpectralTilt?.(this.spectralTiltDbPerOctave, rampSeconds);
+    this.emit({ type: "settings-changed" });
+  }
+
+  applyPreset(preset: TEnginePreset): void {
+    this.assertAlive();
+    if (preset.masterGain !== undefined) this.setMasterGain(preset.masterGain);
+    if (preset.muted !== undefined) this.setMuted(preset.muted);
+    if (preset.equalizer) this.setEqualizer(preset.equalizer);
+    if (preset.compressor) this.setCompressor(preset.compressor);
+    if (preset.spectralTiltDbPerOctave !== undefined) this.setSpectralTilt(preset.spectralTiltDbPerOctave);
+    for (const [id, settings] of Object.entries(preset.layers ?? {})) {
+      if (settings.gain !== undefined) this.setLayerGain(id, settings.gain);
+      if (settings.pan !== undefined) this.setLayerPan(id, settings.pan);
+    }
+  }
+
+  setCompressor(settings: Partial<AudioCompressorSettings>): void {
+    this.assertAlive();
+    const next = { ...this.compressor, ...settings };
+    for (const [key, value] of Object.entries(next)) assertFinite(value, key);
+    this.compressor = {
+      threshold: clamp(next.threshold, -60, 0),
+      knee: clamp(next.knee, 0, 40),
+      ratio: clamp(next.ratio, 1, 20),
+      attack: clamp(next.attack, 0.001, 1),
+      release: clamp(next.release, 0.01, 2)
+    };
+    this.output.setCompressor?.(this.compressor);
+    this.emit({ type: "settings-changed" });
+  }
+
+  crossfade(from: AudioLayerId, to: AudioLayerId, seconds = 1): void {
+    this.assertAlive();
+    if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError("Crossfade duration must be non-negative.");
+    if (!this.active.has(from) || !this.active.has(to)) {
+      throw new Error("Both crossfade layers must already be active.");
+    }
+    this.setLayerGain(to, 1, seconds);
+    this.stop(from, seconds);
+  }
+
+  async resume(): Promise<void> {
+    this.assertAlive();
+    await this.output.resume();
+    this.emit({ type: "settings-changed" });
+  }
+
+  async suspend(): Promise<void> {
+    this.assertAlive();
+    await this.output.suspend();
+    this.emit({ type: "settings-changed" });
+  }
+
+  async dispose(): Promise<void> {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const token of this.pending.values()) this.cancelled.add(token);
+    this.active.clear();
+    this.layerSettings.clear();
+    await this.output.dispose();
+    this.emit({ type: "disposed" });
+    this.listeners.clear();
+  }
+
+  private emit(event: { type: "layer-started" | "layer-stopped"; id: AudioLayerId } | { type: "settings-changed" | "disposed" }): void {
+    const complete = { ...event, snapshot: this.snapshot } as TEngineEvent;
+    for (const listener of this.listeners) listener(complete);
+  }
+
+  private assertAlive(): void {
+    if (this.disposed) throw new Error("T_Engine has been disposed.");
+  }
+}
