@@ -346,11 +346,13 @@ export class T_Engine {
     if (!source) throw new Error("The source layer has no retained PCM to duplicate.");
     const settings = this.layerSettings.get(sourceId);
     const filter = this.layerFilters.get(sourceId);
+    const effects = this.layerEffects.get(sourceId);
     if (settings) {
       this.setLayerGain(targetId, settings.gain);
       this.setLayerPan(targetId, settings.pan);
     }
     if (filter) this.setLayerFilter(targetId, filter, 0);
+    if (effects) this.setLayerEffects(targetId, effects);
     await this.playSamples(targetId, source.samples, source.sampleRate, {
       ...source.options, gain: settings?.gain ?? 1, pan: settings?.pan ?? 0
     });
@@ -507,9 +509,11 @@ export class T_Engine {
     for (const id of ids) {
       const settings = this.layerSettings.get(id);
       const filter = this.layerFilters.get(id);
+      const effects = this.layerEffects.get(id);
       layers[id] = {
         ...(settings ? { gain: settings.gain, pan: settings.pan } : {}),
-        ...(filter ? { filter: { ...filter } } : {})
+        ...(filter ? { filter: { ...filter } } : {}),
+        ...(effects ? { effects: effects.map(effect => ({ ...effect })) } : {})
       };
     }
     return {
@@ -579,6 +583,7 @@ export class T_Engine {
       if (!id.trim() || id.length > 120 || !settings || typeof settings !== "object") throw new RangeError("Invalid preset layer ID or settings.");
       finiteRange(settings.gain, "layer gain", 0, 1);
       finiteRange(settings.pan, "layer pan", -1, 1);
+      if (settings.effects) this.validateLayerEffects(settings.effects);
       if (settings.filter) {
         const filter = settings.filter;
         if (!["lowpass", "highpass", "bandpass", "notch", "allpass"].includes(filter.type) ||
