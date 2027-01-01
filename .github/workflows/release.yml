@@ -32,8 +32,12 @@ jobs:
           node-version: 26
       - name: Install dependencies
         run: |
-          npm install --package-lock-only
+          npm install --package-lock-only --ignore-scripts
           npm ci
+      - name: Run shared checks
+        run: |
+          npm run typecheck
+          npm test
       - name: Build self-contained HTML
         run: |
           npm run build:standalone
@@ -69,14 +73,14 @@ jobs:
           sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools"
       - name: Install dependencies
         run: |
-          npm install --package-lock-only
+          npm install --package-lock-only --ignore-scripts
           npm ci
       - name: Build web assets
         run: npm run build
       - name: Generate and sync Capacitor Android project
         run: |
-          npx cap add android
-          npx cap sync android
+          npm run android:add
+          npm run android:sync
       - name: Build debug-signed alpha APK
         run: |
           chmod +x android/gradlew
@@ -104,17 +108,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install dependencies
         run: |
-          npm install --package-lock-only
+          npm install --package-lock-only --ignore-scripts
           npm ci
       - name: Build Tauri NSIS installer
-        run: npx tauri build --bundles nsis
+        run: npm run build:windows
       - name: Stage exactly one installer
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*setup.exe" | Select-Object -First 1
-          if (-not $installer) { throw "Tauri did not produce an NSIS setup executable." }
+          $installers = @(Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*setup.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected exactly one NSIS setup executable, found $($installers.Count)." }
           New-Item -ItemType Directory -Force -Path "out" | Out-Null
-          Copy-Item $installer.FullName "out/focus-voice-studio.exe"
+          Copy-Item $installers[0].FullName "out/focus-voice-studio.exe"
           if ((Get-Item "out/focus-voice-studio.exe").Length -le 0) { throw "Installer output is empty." }
       - uses: actions/upload-artifact@v4
         with:
@@ -156,12 +160,21 @@ jobs:
           test -s release-assets/focus-voice-studio.apk
           test -s release-assets/focus-voice-studio.exe
           test -s release-assets/focus-voice-studio.html
+      - name: Verify release HTML has no remote dependencies
+        run: |
+          if grep -Eiq '(src|href)=["']https?://' release-assets/focus-voice-studio.html; then
+            echo "Standalone HTML references a remote asset."
+            exit 1
+          fi
+      - name: Generate SHA-256 checksum manifest
+        working-directory: release-assets
+        run: sha256sum focus-voice-studio.apk focus-voice-studio.exe focus-voice-studio.html > SHA256SUMS.txt
       - name: Validate release tag
         shell: bash
         env:
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][A-Za-z0-9.-]+)?$ ]] || {
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+.[0-9]+.[0-9]+([-.][A-Za-z0-9.-]+)?$ ]] || {
             echo "Invalid release tag: $RELEASE_TAG"
             exit 1
           }
@@ -181,8 +194,11 @@ jobs:
             - `focus-voice-studio.exe` — Windows NSIS setup installer (unsigned).
             - `focus-voice-studio.html` — standalone offline HTML build.
 
+            SHA-256 checksums are included in `SHA256SUMS.txt`.
+
             Android screen-off/background playback and native media controls are not yet implemented. DSP spectral validation and device/browser QA remain in progress.
           files: |
             release-assets/focus-voice-studio.apk
             release-assets/focus-voice-studio.exe
             release-assets/focus-voice-studio.html
+            release-assets/SHA256SUMS.txt
