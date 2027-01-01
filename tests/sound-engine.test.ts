@@ -153,6 +153,54 @@ describe("T_Engine advanced reusable runtime", () => {
     expect(() => engine.setLayerFilter("x", { type: "lowpass", frequencyHz: 2000, resonanceQ: 25 })).toThrow(RangeError);
   });
 
+  it("plays built-in procedural sources through the reusable runtime API", async () => {
+    const output = createOutput();
+    const engine = new T_Engine(output, { sampleRate: 8000 });
+    await engine.playProceduralSource("layer.am", {
+      type: "am-tone", durationSeconds: 0.25, frequencyHz: 220,
+      modulationRateHz: 3, modulationDepth: 0.7, seed: 12
+    });
+    expect(output.startLayer).toHaveBeenCalledWith("layer.am", expect.any(Float32Array), 8000, {
+      gain: 1, pan: 0, fadeInSeconds: 0.8, loop: true
+    });
+    expect(engine.snapshot.activeLayers).toContain("layer.am");
+  });
+
+  it("exports and imports a versioned scene with layer processing settings", () => {
+    const firstOutput = createOutput();
+    const first = new T_Engine(firstOutput, { sampleRate: 8000 });
+    first.setMasterGain(0.4);
+    first.setSpectralTilt(1.5);
+    first.setLayerGain("rain.custom", 0.6);
+    first.setLayerPan("rain.custom", -0.25);
+    first.setLayerFilter("rain.custom", { type: "lowpass", frequencyHz: 2400, resonanceQ: 1.4 });
+    const serialized = first.exportPreset("Night rain");
+
+    const secondOutput = createOutput();
+    const second = new T_Engine(secondOutput, { sampleRate: 8000 });
+    second.importPreset(serialized);
+    const restored = second.createPreset();
+    expect(restored.name).toBe("Custom scene");
+    expect(restored.masterGain).toBe(0.4);
+    expect(restored.spectralTiltDbPerOctave).toBe(1.5);
+    expect(restored.layers?.["rain.custom"]).toEqual({
+      gain: 0.6, pan: -0.25,
+      filter: { type: "lowpass", frequencyHz: 2400, resonanceQ: 1.4 }
+    });
+  });
+
+  it("rejects malformed, oversized and invalid presets without partial mutation", () => {
+    const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
+    expect(() => engine.importPreset("{broken")).toThrow("valid JSON");
+    expect(() => engine.importPreset(" ".repeat(65_537))).toThrow("64 KiB");
+    const invalid = JSON.stringify({
+      version: 1, masterGain: 0.5,
+      layers: { invalid: { filter: { type: "lowpass", frequencyHz: 1, resonanceQ: 1 } } }
+    });
+    expect(() => engine.importPreset(invalid)).toThrow("filter");
+    expect(engine.snapshot.masterGain).toBe(0.22);
+  });
+
   it("rejects empty IDs and non-finite PCM", async () => {
     const engine = new T_Engine(createOutput(), { sampleRate: 8000 });
     await expect(engine.playSamples(" ", new Float32Array([0.1]), 8000)).rejects.toThrow("layer ID");
