@@ -2,6 +2,14 @@ import type { NoiseColor } from "../../audio/noise";
 
 export type AudioLayerId = string;
 
+export type LayerFilterType = "lowpass" | "highpass" | "bandpass" | "notch" | "allpass";
+
+export interface LayerFilterSettings {
+  type: LayerFilterType;
+  frequencyHz: number;
+  resonanceQ: number;
+}
+
 export interface LayerStartOptions {
   gain?: number;
   fadeInSeconds?: number;
@@ -36,6 +44,8 @@ export interface AudioOutput {
   startLayer(id: AudioLayerId, samples: Float32Array, sampleRate: number, options?: LayerStartOptions): Promise<void>;
   setLayerGain(id: AudioLayerId, gain: number, rampSeconds?: number): void;
   setLayerPan?(id: AudioLayerId, pan: number, rampSeconds?: number): void;
+  /** Persist and apply a per-layer filter; settings may be supplied before playback. */
+  setLayerFilter?(id: AudioLayerId, settings: LayerFilterSettings, rampSeconds?: number): void;
   stopLayer(id: AudioLayerId, fadeOutSeconds?: number): void;
   stopAll(fadeOutSeconds?: number): void;
   setMasterGain(gain: number, rampSeconds?: number): void;
