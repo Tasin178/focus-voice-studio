@@ -33,4 +33,5 @@ jobs:
           path: |
             dist/
             dist-t-engine/t-engine.html
+            package-lock.json
           if-no-files-found: error
