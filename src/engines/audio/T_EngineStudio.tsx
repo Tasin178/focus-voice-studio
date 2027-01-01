@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useState } from "react";
+import { T_Engine } from "./T_Engine";
+import { WebAudioOutput } from "./WebAudioOutput";
+import type { AudioEngineSnapshot, AudioOutputDiagnostics } from "./AudioOutput";
+import type { NoiseColor } from "../../audio/noise";
+import "./T_EngineStudio.css";
+
+const COLORS: NoiseColor[] = ["white", "pink", "brown"];
+
+export function T_EngineStudio() {
+  const engine = useMemo(() => new T_Engine(new WebAudioOutput()), []);
+  const [snapshot, setSnapshot] = useState<AudioEngineSnapshot>(engine.snapshot);
+  const [diagnostics, setDiagnostics] = useState<AudioOutputDiagnostics>(engine.diagnostics);
+  const [master, setMaster] = useState(22);
+  const [low, setLow] = useState(0);
+  const [mid, setMid] = useState(0);
+  const [high, setHigh] = useState(0);
+  const [threshold, setThreshold] = useState(-6);
+  const [ratio, setRatio] = useState(12);
+  const [fade, setFade] = useState(800);
+  const [ramp, setRamp] = useState(80);
+  const [selectedLayer, setSelectedLayer] = useState<NoiseColor>("pink");
+  const [layerGain, setLayerGain] = useState(100);
+  const [pan, setPan] = useState(0);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const unsubscribe = engine.subscribe(event => setSnapshot(event.snapshot));
+    const interval = window.setInterval(() => {
+      setSnapshot(engine.snapshot);
+      setDiagnostics(engine.diagnostics);
+    }, 500);
+    return () => {
+      window.clearInterval(interval);
+      unsubscribe();
+      void engine.dispose();
+    };
+  }, [engine]);
+
+  const toggle = async (color: NoiseColor) => {
+    setError("");
+    setSelectedLayer(color);
+    if (snapshot.activeLayers.includes(color)) {
+      engine.stop(color);
+      return;
+    }
+    try {
+      await engine.playNoise(color, { fadeInSeconds: fade / 1000 });
+      engine.setLayerGain(color, layerGain / 100, ramp / 1000);
+      engine.setLayerPan(color, pan / 100, ramp / 1000);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Audio could not start.");
+    }
+  };
+
+  const selectPreset = (preset: "flat" | "warm" | "bright" | "dark") => {
+    const settings = {
+      flat: { lowGainDb: 0, midGainDb: 0, highGainDb: 0 },
+      warm: { lowGainDb: 4, midGainDb: 0, highGainDb: -3 },
+      bright: { lowGainDb: -2, midGainDb: 1, highGainDb: 4 },
+      dark: { lowGainDb: 2, midGainDb: -1, highGainDb: -5 }
+    }[preset];
+    setLow(settings.lowGainDb);
+    setMid(settings.midGainDb);
+    setHigh(settings.highGainDb);
+    engine.applyPreset({ equalizer: settings });
+  };
+
+  return <main className="te-shell">
+    <header className="te-header">
+      <div><span className="te-mark">T</span><div><h1>T_Engine</h1><p>Advanced audio runtime · standalone studio</p></div></div>
+      <span className="te-status">{snapshot.status.toUpperCase()}</span>
+    </header>
+
+    <section className="te-intro">
+      <span>ENGINE CONTROL ROOM</span>
+      <h2>Shape every layer.<br/><em>Own the whole mix.</em></h2>
+      <p>Independent layer playback, automation, stereo positioning, master processing and runtime diagnostics.</p>
+    </section>
+
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>01 / SOURCE LAYERS</small><h2>Sound bank</h2></div><button onClick={() => engine.stopAll()}>Stop all layers</button></div>
+      <div className="te-sources">
+        {COLORS.map(color => <button key={color} className={snapshot.activeLayers.includes(color) ? "te-source active" : "te-source"} onClick={() => void toggle(color)}>
+          <span className={"te-wave " + color}>{color === "white" ? "≈" : color === "pink" ? "∿" : "〰"}</span>
+          <strong>{color[0].toUpperCase() + color.slice(1)} noise</strong>
+          <small>{snapshot.activeLayers.includes(color) ? "PLAYING · click to stop" : "Click to start"}</small>
+        </button>)}
+      </div>
+      <div className="te-control-grid">
+        <label>Selected layer
+          <select value={selectedLayer} onChange={event => setSelectedLayer(event.target.value as NoiseColor)}>
+            {COLORS.map(color => <option value={color} key={color}>{color}</option>)}
+          </select>
+        </label>
+        <label>Layer gain <output>{layerGain}%</output>
+          <input type="range" min="0" max="100" value={layerGain} onChange={event => {
+            const value = Number(event.target.value); setLayerGain(value);
+            engine.setLayerGain(selectedLayer, value / 100, ramp / 1000);
+          }} />
+        </label>
+        <label>Pan <output>{pan === 0 ? "Center" : pan < 0 ? "L " + Math.abs(pan) + "%" : "R " + pan + "%"}</output>
+          <input type="range" min="-100" max="100" value={pan} onChange={event => {
+            const value = Number(event.target.value); setPan(value);
+            engine.setLayerPan(selectedLayer, value / 100, ramp / 1000);
+          }} />
+        </label>
+      </div>
+      <div className="te-control-grid te-secondary-controls">
+        <label>Fade-in <output>{(fade / 1000).toFixed(2)} s</output>
+          <input type="range" min="0" max="3000" step="50" value={fade} onChange={event => setFade(Number(event.target.value))} />
+        </label>
+        <label>Automation ramp <output>{(ramp / 1000).toFixed(2)} s</output>
+          <input type="range" min="0" max="2000" step="20" value={ramp} onChange={event => setRamp(Number(event.target.value))} />
+        </label>
+      </div>
+    </section>
+
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>02 / MASTER BUS</small><h2>Output and EQ</h2></div><button onClick={() => engine.setMuted(!snapshot.muted)}>{snapshot.muted ? "Unmute" : "Mute"}</button></div>
+      <label className="te-wide-control">Master gain <output>{master}%</output>
+        <input type="range" min="0" max="70" value={master} onChange={event => {
+          const value = Number(event.target.value); setMaster(value); engine.setMasterGain(value / 100);
+        }} />
+      </label>
+      <div className="te-presets">{(["flat", "warm", "bright", "dark"] as const).map(preset =>
+        <button key={preset} onClick={() => selectPreset(preset)}>{preset}</button>)}</div>
+      <div className="te-eq-grid">
+        <label>Low shelf <output>{low} dB</output>
+          <input type="range" min="-12" max="12" value={low} onChange={event => {
+            const value = Number(event.target.value); setLow(value); engine.setEqualizer({ lowGainDb: value });
+          }} />
+        </label>
+        <label>Mid peak <output>{mid} dB</output>
+          <input type="range" min="-12" max="12" value={mid} onChange={event => {
+            const value = Number(event.target.value); setMid(value); engine.setEqualizer({ midGainDb: value });
+          }} />
+        </label>
+        <label>High shelf <output>{high} dB</output>
+          <input type="range" min="-12" max="12" value={high} onChange={event => {
+            const value = Number(event.target.value); setHigh(value); engine.setEqualizer({ highGainDb: value });
+          }} />
+        </label>
+      </div>
+    </section>
+
+    <section className="te-panel">
+      <div className="te-section-title"><div><small>03 / DYNAMICS</small><h2>Compressor</h2></div><span className="te-chip">MASTER INSERT</span></div>
+      <div className="te-eq-grid te-two-columns">
+        <label>Threshold <output>{threshold} dB</output>
+          <input type="range" min="-36" max="0" value={threshold} onChange={event => {
+            const value = Number(event.target.value); setThreshold(value); engine.setCompressor({ threshold: value });
+          }} />
+        </label>
+        <label>Ratio <output>{ratio}:1</output>
+          <input type="range" min="1" max="20" value={ratio} onChange={event => {
+            const value = Number(event.target.value); setRatio(value); engine.setCompressor({ ratio: value });
+          }} />
+        </label>
+      </div>
+      <p className="te-disclaimer">Dynamics compression is not a calibrated SPL limiter or a guarantee of safe listening volume.</p>
+    </section>
+
+    <section className="te-panel te-diagnostics">
+      <div className="te-section-title"><div><small>04 / RUNTIME</small><h2>Diagnostics</h2></div><span className="te-chip">LIVE</span></div>
+      <div className="te-stats">
+        <div><small>OUTPUT STATE</small><strong>{diagnostics.state}</strong></div>
+        <div><small>SAMPLE RATE</small><strong>{diagnostics.sampleRate ? diagnostics.sampleRate.toLocaleString() + " Hz" : "Not started"}</strong></div>
+        <div><small>ACTIVE LAYERS</small><strong>{diagnostics.activeLayers}</strong></div>
+        <div><small>BASE LATENCY</small><strong>{diagnostics.baseLatency === undefined ? "—" : Math.round(diagnostics.baseLatency * 1000) + " ms"}</strong></div>
+      </div>
+    </section>
+    {error && <p className="te-error" role="alert">{error}</p>}
+    <footer className="te-footer"><span>T_Engine · Focus Voice Studio</span><span>Reusable runtime · Web Audio adapter</span></footer>
+  </main>;
+}

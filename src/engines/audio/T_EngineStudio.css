@@ -1,0 +1,46 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101413; color: #e8eee8; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select { font: inherit; }
+.te-shell { width: min(1050px, calc(100% - 36px)); margin: 0 auto; padding: 28px 0 42px; }
+.te-header, .te-header > div, .te-section-title, .te-section-title > div, .te-control-grid label, .te-wide-control, .te-eq-grid label { display: flex; }
+.te-header, .te-section-title { align-items: center; justify-content: space-between; gap: 18px; }
+.te-header > div { align-items: center; gap: 14px; }
+.te-mark { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #759b80; border-radius: 13px; color: #b7d8b8; font: 800 24px system-ui; }
+.te-header h1 { margin: 0; font: 800 22px system-ui; letter-spacing: -.05em; }
+.te-header p, .te-intro p { margin: 4px 0 0; color: #94a49a; }
+.te-status, .te-chip, .te-intro > span, .te-section-title small, .te-stats small, .te-footer { font: 11px ui-monospace, monospace; letter-spacing: .12em; color: #a7c7ae; }
+.te-status, .te-chip { border: 1px solid #355341; border-radius: 99px; padding: 8px 11px; }
+.te-intro { padding: 58px 0 36px; }
+.te-intro > span { color: #85b594; }
+.te-intro h2 { margin: 14px 0; font: 800 clamp(38px, 7vw, 66px)/1.02 system-ui; letter-spacing: -.065em; }
+.te-intro h2 em { color: #a8c6a9; font-style: normal; }
+.te-intro p { max-width: 580px; line-height: 1.65; }
+.te-panel { margin: 16px 0; padding: 24px; border: 1px solid #293630; border-radius: 17px; background: linear-gradient(140deg, #1a211e, #151b18); }
+.te-section-title { margin-bottom: 22px; }
+.te-section-title > div { flex-direction: column; gap: 7px; }
+.te-section-title h2 { margin: 0; font: 700 22px system-ui; }
+.te-section-title button, .te-presets button { border: 1px solid #46594d; color: #dae7dc; background: #222c26; padding: 9px 13px; border-radius: 9px; cursor: pointer; }
+.te-sources { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+.te-source { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; text-align: left; min-height: 132px; padding: 16px; border: 1px solid #34443a; border-radius: 13px; color: inherit; background: #18201b; cursor: pointer; }
+.te-source.active { border-color: #9ac09d; background: #202e24; }
+.te-wave { font-size: 30px; color: #a7cba8; }
+.te-source strong { font: 700 15px system-ui; }
+.te-source small { color: #91a197; font: 10px ui-monospace, monospace; text-transform: uppercase; }
+.te-control-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; margin-top: 21px; }
+.te-secondary-controls { grid-template-columns: 1fr 1fr; }
+.te-control-grid label, .te-wide-control, .te-eq-grid label { min-width: 0; flex-direction: column; gap: 9px; color: #b9c9bd; font-size: 13px; }
+.te-control-grid output, .te-wide-control output, .te-eq-grid output { color: #d9e8d9; font: 12px ui-monospace, monospace; }
+.te-control-grid select { background: #101814; color: #e7eee8; padding: 9px; border: 1px solid #3a4b40; border-radius: 8px; }
+.te-control-grid input, .te-wide-control input, .te-eq-grid input { width: 100%; accent-color: #9dc79e; }
+.te-presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0; }
+.te-presets button { text-transform: capitalize; }
+.te-eq-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.te-two-columns { grid-template-columns: repeat(2, 1fr); }
+.te-disclaimer { margin: 20px 0 0; color: #8d9c92; font-size: 12px; line-height: 1.6; }
+.te-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.te-stats > div { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: #111915; }
+.te-stats strong { font: 600 18px system-ui; }
+.te-error { color: #ffaaa0; }
+.te-footer { display: flex; justify-content: space-between; gap: 12px; padding: 22px 4px; color: #829187; font-size: 9px; }
+@media (max-width: 680px) { .te-sources, .te-control-grid, .te-eq-grid, .te-stats { grid-template-columns: 1fr; } .te-panel { padding: 17px; } .te-footer { flex-direction: column; } }

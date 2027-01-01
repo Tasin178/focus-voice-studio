@@ -23,8 +23,9 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:standalone
-      - name: Verify standalone artifact exists
-        run: test -s dist/index.html && cp dist/index.html dist/focus-voice-studio.html
+      - run: npm run build:t-engine
+      - name: Verify standalone artifacts exist
+        run: test -s dist/index.html && cp dist/index.html dist/focus-voice-studio.html && test -s dist-t-engine/t-engine.html
       - uses: actions/upload-artifact@v4
         with:
           name: focus-voice-studio-alpha-web

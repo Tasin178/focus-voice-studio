@@ -18,7 +18,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc -b --pretty false",
     "tauri": "tauri",
-    "verify:release-assets": "node scripts/verify-release-assets.mjs"
+    "verify:release-assets": "node scripts/verify-release-assets.mjs",
+    "build:t-engine": "vite build --config vite.tengine.config.ts --mode standalone --outDir dist-t-engine"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.1.1",
