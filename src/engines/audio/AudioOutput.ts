@@ -19,6 +19,13 @@ export interface AutomationPoint {
   curve?: AutomationCurve;
 }
 
+export type LayerEffect =
+  | { id: string; type: "delay"; timeSeconds: number; feedback: number; mix: number; enabled?: boolean }
+  | { id: string; type: "chorus"; rateHz: number; depth: number; delayMs: number; enabled?: boolean }
+  | { id: string; type: "tremolo"; rateHz: number; depth: number; enabled?: boolean }
+  | { id: string; type: "saturation"; amount: number; enabled?: boolean }
+  | { id: string; type: "reverb"; decaySeconds: number; mix: number; enabled?: boolean };
+
 export interface LayerStartOptions {
   gain?: number;
   fadeInSeconds?: number;
@@ -61,6 +68,8 @@ export interface AudioOutput {
   /** Persist and apply a per-layer filter; settings may be supplied before playback. */
   setLayerFilter?(id: AudioLayerId, settings: LayerFilterSettings, rampSeconds?: number): void;
   clearLayerFilter?(id: AudioLayerId): void;
+  setLayerEffects?(id: AudioLayerId, effects: readonly LayerEffect[]): void;
+  clearLayerEffects?(id: AudioLayerId): void;
   scheduleLayerGain?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
   scheduleLayerPan?(id: AudioLayerId, points: readonly AutomationPoint[]): void;
   cancelLayerAutomation?(id: AudioLayerId): void;
