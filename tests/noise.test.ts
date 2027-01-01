@@ -90,8 +90,19 @@ describe("createNoiseSamples", () => {
       const samples = createNoiseSamples({ sampleRate: 8000, seconds: 1, color, seed: 7 });
       expect(samples.length).toBe(8000);
       expect([...samples].every(Number.isFinite)).toBe(true);
-      expect(Math.max(...samples.slice(0, 1000).map(Math.abs))).toBeLessThanOrEqual(0.721);
+      expect(Math.max(...samples.slice(0, 1000).map(Math.abs))).toBeLessThanOrEqual(0.951);
     }
+  });
+
+  it("balances RMS loudness across noise colors without exceeding headroom", () => {
+    const levels = (["white", "pink", "brown"] as const).map(color => {
+      const samples = createNoiseSamples({ sampleRate: 8000, seconds: 4, color, seed: 7 });
+      const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+      const peak = Math.max(...samples.map(Math.abs));
+      expect(peak).toBeLessThanOrEqual(0.951);
+      return rms;
+    });
+    expect(Math.min(...levels) / Math.max(...levels)).toBeGreaterThan(0.75);
   });
 
   it("keeps the expected spectral tilt across octave bands", () => {
