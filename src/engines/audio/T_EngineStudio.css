@@ -38,6 +38,9 @@ button, input, select { font: inherit; }
 .te-eq-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .te-two-columns { grid-template-columns: repeat(2, 1fr); }
 .te-disclaimer { margin: 20px 0 0; color: #8d9c92; font-size: 12px; line-height: 1.6; }
+.te-generator-note { margin: -5px 0 14px; max-width: 700px; color: #a7b6aa; font-size: 13px; line-height: 1.6; }
+.te-primary-action { margin-top: 20px; border: 1px solid #87ae8c; color: #102015; background: #a7cda9; padding: 11px 18px; border-radius: 9px; font-weight: 700; cursor: pointer; }
+.te-primary-action:hover { background: #c1e0c2; }
 .te-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .te-stats > div { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: #111915; }
 .te-stats strong { font: 600 18px system-ui; }
