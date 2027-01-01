@@ -34,6 +34,7 @@ export function T_EngineStudio() {
   const [renameTarget, setRenameTarget] = useState("");
   const [sceneMessage, setSceneMessage] = useState("");
   const [effectState, setEffectState] = useState({ delay: false, delayTime: 0.28, delayFeedback: 0.32, delayMix: 0.25, chorus: false, chorusRate: 0.8, chorusDepth: 0.008, chorusDelay: 18, tremolo: false, tremoloRate: 4, tremoloDepth: 0.25, saturation: 0, reverb: false, reverbDecay: 2.2, reverbMix: 0.2 });
+  const [effectOrder, setEffectOrder] = useState(["delay", "chorus", "tremolo", "saturation", "reverb"]);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -62,13 +63,27 @@ export function T_EngineStudio() {
     }
   };
 
+  const moveEffect = (id: string, delta: number) => {
+    setEffectOrder(order => {
+      const current = order.indexOf(id);
+      const target = current + delta;
+      if (current < 0 || target < 0 || target >= order.length) return order;
+      const next = [...order];
+      const [effect] = next.splice(current, 1);
+      next.splice(target, 0, effect);
+      return next;
+    });
+  };
+
   const applyLayerEffects = () => {
-    const chain: LayerEffect[] = [];
-    if (effectState.delay) chain.push({ id: "delay", type: "delay", timeSeconds: effectState.delayTime, feedback: effectState.delayFeedback, mix: effectState.delayMix });
-    if (effectState.chorus) chain.push({ id: "chorus", type: "chorus", rateHz: effectState.chorusRate, depth: effectState.chorusDepth, delayMs: effectState.chorusDelay });
-    if (effectState.tremolo) chain.push({ id: "tremolo", type: "tremolo", rateHz: effectState.tremoloRate, depth: effectState.tremoloDepth });
-    if (effectState.saturation > 0) chain.push({ id: "saturation", type: "saturation", amount: effectState.saturation });
-    if (effectState.reverb) chain.push({ id: "reverb", type: "reverb", decaySeconds: effectState.reverbDecay, mix: effectState.reverbMix });
+    const available: Record<string, LayerEffect | undefined> = {
+      delay: effectState.delay ? { id: "delay", type: "delay", timeSeconds: effectState.delayTime, feedback: effectState.delayFeedback, mix: effectState.delayMix } : undefined,
+      chorus: effectState.chorus ? { id: "chorus", type: "chorus", rateHz: effectState.chorusRate, depth: effectState.chorusDepth, delayMs: effectState.chorusDelay } : undefined,
+      tremolo: effectState.tremolo ? { id: "tremolo", type: "tremolo", rateHz: effectState.tremoloRate, depth: effectState.tremoloDepth } : undefined,
+      saturation: effectState.saturation > 0 ? { id: "saturation", type: "saturation", amount: effectState.saturation } : undefined,
+      reverb: effectState.reverb ? { id: "reverb", type: "reverb", decaySeconds: effectState.reverbDecay, mix: effectState.reverbMix } : undefined
+    };
+    const chain = effectOrder.flatMap(id => available[id] ? [available[id] as LayerEffect] : []);
     try {
       engine.setLayerEffects(selectedLayer, chain);
       setError("");
@@ -149,6 +164,7 @@ export function T_EngineStudio() {
         const tremolo = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "tremolo" }> => effect.type === "tremolo");
         const saturation = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "saturation" }> => effect.type === "saturation");
         const reverb = importedEffects.find((effect): effect is Extract<LayerEffect, { type: "reverb" }> => effect.type === "reverb");
+        setEffectOrder([...importedEffects.map(effect => effect.id), ...["delay", "chorus", "tremolo", "saturation", "reverb"].filter(id => !importedEffects.some(effect => effect.id === id))]);
         setEffectState(state => ({
           ...state,
           delay: !!delay, delayTime: delay?.timeSeconds ?? state.delayTime,
@@ -257,6 +273,13 @@ export function T_EngineStudio() {
     <section className="te-panel">
       <div className="te-section-title"><div><small>01D / MODULAR INSERTS</small><h2>Layer effect chain</h2></div><span className="te-chip">REAL DSP</span></div>
       <p className="te-generator-note">Build an ordered per-layer chain. Effects are instantiated as Web Audio nodes and can be changed during playback with a short gain crossfade.</p>
+      <div className="te-effect-order">
+        <strong>Processing order</strong>
+        {effectOrder.map((id, index) => <div key={id}><span>{index + 1}. {id}</span>
+          <button type="button" disabled={index === 0} onClick={() => moveEffect(id, -1)}>↑</button>
+          <button type="button" disabled={index === effectOrder.length - 1} onClick={() => moveEffect(id, 1)}>↓</button>
+        </div>)}
+      </div>
       <div className="te-effect-grid">
         <label><input type="checkbox" checked={effectState.delay} onChange={event => setEffectState(state => ({ ...state, delay: event.target.checked }))} /> Delay echo</label>
         <label>Time <output>{effectState.delayTime.toFixed(2)} s</output><input type="range" min="0.01" max="2" step="0.01" value={effectState.delayTime} onChange={event => setEffectState(state => ({ ...state, delayTime: Number(event.target.value) }))} /></label>
